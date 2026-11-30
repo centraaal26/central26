@@ -2479,3 +2479,13 @@ body.protegida img{-webkit-user-drag:none}
 .ch-sec .ch-btn{margin-left:0}
 .crm-repor{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}
 .crm-ind-t{overflow-x:auto}.crm-ind-t table{min-width:420px}
+.lc .lc-acts{grid-row:1/3;grid-column:2;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.lc .lc-acts .btn{grid-row:auto;grid-column:auto;height:32px;display:inline-flex;align-items:center;gap:5px;text-decoration:none}
+.lc .lc-acts .btn svg.i{width:14px;height:14px}
+.lc-sem{font-size:12px}
+.crm-msg{font-size:13px}.crm-msg summary{cursor:pointer;color:var(--muted)}
+.crm-msg textarea{display:block;width:100%;margin:8px 0 6px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13.5px;line-height:1.45;padding:8px 10px;resize:vertical;outline:none}
+.crm-msg textarea:focus{border-color:var(--b)}
+@media (max-width:560px){.lc{grid-template-columns:1fr}.lc .lc-acts{grid-row:auto;grid-column:1;justify-content:flex-start;margin-top:6px}}
+.lc-tel{display:inline-flex;gap:6px;align-items:center}
+.lc-tel .inp.mini{max-width:140px;font-family:var(--f-mono)}

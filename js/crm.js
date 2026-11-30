@@ -134,6 +134,25 @@ export function criarCrm(ctx) {
   const caches = {};
   // prazo da reposição (dias sem comprar), definido pela direção; por omissão 45 (o ritmo típico de quem repete é de 47 dias)
   const diasRepor = () => { const n = parseInt(S.config?.crm_dias_repor, 10); return n >= 15 && n <= 365 ? n : 45; };
+  // WhatsApp com a mensagem de reposição já escrita (enviada à mão, pela app do comercial)
+  const MSG_REPOR = "Olá! Daqui fala {eu}, da {marca}. Já passaram {semanas} semanas desde a vossa última encomenda ({produtos}). Como está o stock? Se der jeito, preparo já a reposição.";
+  function numeroWa(c) {
+    let d = String(c.whatsapp || c.telefone || "").replace(/[^\d+]/g, "");
+    if (d.startsWith("+")) d = d.slice(1); else if (d.startsWith("00")) d = d.slice(2);
+    if (/^[29]\d{8}$/.test(d)) d = "351" + d;
+    return /^\d{10,15}$/.test(d) ? d : "";
+  }
+  const titulo = (t) => String(t || "").toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(Ml|Gr|Kg)\b/g, (u) => u.toLowerCase()).trim();
+  function msgRepor(c, st) {
+    const top = st ? [...st.produtos.entries()].filter(([, x]) => x.qtd > 0).sort((a, b) => b[1].qtd - a[1].qtd).slice(0, 2).map(([d]) => titulo(d)) : [];
+    const prods = top.join(" e ");
+    let t = (S.config?.crm_msg_reposicao || "").trim() || MSG_REPOR;
+    if (!prods) t = t.replace(/\s*\(\{produtos\}\)/g, "").replace(/\s*\{produtos\}/g, "");
+    return t.replace(/\{eu\}/g, (S.eu?.nome || "").split(" ")[0]).replace(/\{marca\}/g, c.marca === "tech" || (st?.tech && !top.length) ? "26 Tech" : "TwentySix")
+      .replace(/\{semanas\}/g, String(Math.max(1, Math.round((st?.dias || 0) / 7)))).replace(/\{produtos\}/g, prods).replace(/\{cliente\}/g, c.nome);
+  }
+  const linkWa = (c, st) => { const n = numeroWa(c); return n ? "https://wa.me/" + n + "?text=" + encodeURIComponent(msgRepor(c, st)) : ""; };
+  const waAbertos = new Set();
   function calc(m = C.marca) {
     if (caches[m] && caches[m].versao === C.versao) return caches[m];
     const porCod = new Map();
@@ -426,8 +445,14 @@ export function criarCrm(ctx) {
     h += '<div class="duas"><section class="cartao-sec"><h3>A contactar <span class="mono" style="color:var(--faint);font-weight:400">' + contactar.length + "</span></h3>" +
       "<p>Quem encomenda com regularidade e já passou 1,5 vezes o seu ritmo, e todos os outros clientes ao fim de <b>" + dr + " dias</b> sem comprar (reposição). Primeiro os que valem mais. Quem foi contactado depois da última compra sai da lista durante 30 dias.</p>" +
       (eGestor(S.eu) ? '<label class="crm-repor" for="crm-dias-repor">Prazo da reposição <input id="crm-dias-repor" class="inp mini n" type="number" min="15" max="365" step="1" value="' + dr + '"> dias</label>' : "") +
-      (contactar.length ? '<div class="lista-crm">' + contactar.slice(0, MAX).map((c) => { const s = statsDe(c); return '<div class="lc"><button class="c-link" data-acao="crm-abrir" data-id="' + c.id + '">' + esc(c.nome) + "</button><small>" +
-        (s.regular ? "encomenda a cada " + s.ritmo + " dias" : s.compras === 1 ? "comprou uma vez" : s.compras + " compras") + " · sem comprar há " + s.dias + " dias · " + eur(s.total) + '</small><button class="btn sec" data-acao="crm-tarefa" data-id="' + c.id + '">' + I.plus + "Tarefa</button></div>"; }).join("") + "</div>" +
+      (eGestor(S.eu) ? '<details class="crm-msg"><summary>Mensagem do WhatsApp</summary><label class="sr" for="crm-msg-repor">Mensagem de reposição</label><textarea id="crm-msg-repor" class="inp" rows="3">' + esc((S.config?.crm_msg_reposicao || "").trim() || MSG_REPOR) + "</textarea>" +
+        '<small class="muted">Na mensagem, {eu} passa a ser o nome de quem envia, {marca} a TwentySix ou a 26 Tech, {semanas} as semanas desde a última encomenda e {produtos} os dois produtos que o cliente mais compra. Apaga o texto todo para voltar à mensagem de origem.</small></details>' : "") +
+      (contactar.length ? '<div class="lista-crm">' + contactar.slice(0, MAX).map((c) => { const s = statsDe(c), wa = linkWa(c, statsDe(c, "todas") || s);
+        return '<div class="lc"><button class="c-link" data-acao="crm-abrir" data-id="' + c.id + '">' + esc(c.nome) + "</button><small>" +
+        (s.regular ? "encomenda a cada " + s.ritmo + " dias" : s.compras === 1 ? "comprou uma vez" : s.compras + " compras") + " · sem comprar há " + s.dias + " dias · " + eur(s.total) + '</small><span class="lc-acts">' +
+        (waAbertos.has(c.id) ? '<button class="btn pri" data-acao="crm-wa-feito" data-id="' + c.id + '">' + I.check + "Contactado</button>"
+          : wa ? '<a class="btn sec" href="' + esc(wa) + '" target="_blank" rel="noopener" data-acao="crm-wa" data-id="' + c.id + '">' + I.balao + "WhatsApp</a>" : '<span class="lc-tel"><label class="sr" for="crm-tel-' + c.id + '">Telemóvel de ' + esc(c.nome) + '</label><input id="crm-tel-' + c.id + '" class="inp mini" type="tel" inputmode="tel" placeholder="Telemóvel" autocomplete="off"><button class="btn sec" data-acao="crm-tel-guardar" data-id="' + c.id + '">Guardar</button></span>') +
+        '<button class="btn sec" data-acao="crm-tarefa" data-id="' + c.id + '">' + I.plus + "Tarefa</button></span></div>"; }).join("") + "</div>" +
         (contactar.length > MAX ? '<p class="muted">E mais ' + (contactar.length - MAX) + ': vê todos em Clientes e leads → «Clientes a contactar».</p>' : "") : '<p class="muted">Ninguém em atraso.</p>') + "</section>";
     h += '<section class="cartao-sec"><h3>Aniversários</h3><p>Este mês e o próximo. A data preenche-se na ficha de cada cliente.</p>' +
       (anos.length ? '<div class="lista-crm">' + anos.map(({ c, m, d }) => '<div class="lc"><button class="c-link" data-acao="crm-abrir" data-id="' + c.id + '">' + esc(c.nome) + "</button><small>" + d + " de " + MES_L[m] + "</small></div>").join("") + "</div>" : '<p class="muted">Ainda não há datas de aniversário preenchidas.</p>') + "</section></div>";
@@ -710,6 +735,20 @@ export function criarCrm(ctx) {
         api.crm.apagar(id).then(() => toast("Cliente eliminado")).catch((e) => { C.clientes[id] = antes; C.versao++; render(); falha(e); });
         return true;
       }
+      case "crm-wa": waAbertos.add(id); setTimeout(render, 400); return true; // o link abre o WhatsApp; aqui só fica o botão para confirmar
+      case "crm-tel-guardar": {
+        const inp = document.getElementById("crm-tel-" + id), v = (inp?.value || "").trim();
+        if (!numeroWa({ telefone: v })) { toast("Escreve um número válido, por exemplo 912 345 678.", true); inp?.focus(); return true; }
+        gravar(id, { telefone: v }); toast("Telemóvel guardado"); return true;
+      }
+      case "crm-wa-feito": {
+        const c = C.clientes[id]; if (!c) return true;
+        api.crm.contacto({ cliente_id: id, tipo: "whatsapp", texto: "Mensagem de reposição pelo WhatsApp", proximo_passo: "", data_proximo: null })
+          .then((r) => { if (r && !C.contactos.some((x) => x.id === r.id)) C.contactos.unshift(r); waAbertos.delete(id); C.versao++;
+            if (c.etapa === "lead") gravar(id, { etapa: "contactado" }); toast("Contacto registado: sai da lista durante 30 dias"); render(); })
+          .catch(falha);
+        return true;
+      }
       case "crm-tarefa": {
         const c = C.clientes[id]; if (!c) return true;
         const s = statsDe(c, "todas");
@@ -728,6 +767,12 @@ export function criarCrm(ctx) {
     const t = e.target, id = S.aberto?.tipo === "cliente" ? S.aberto.id : null;
     const filtros = { "crm-fetapa": "fEtapa", "crm-festado": "fEstado", "crm-fdist": "fDistrito", "crm-fresp": "fResp", "crm-ordem": "ordem", "crm-fundist": "funilDistrito", "crm-funresp": "funilResp", "crm-periodo": "periodo" };
     if (filtros[t.id]) { C[filtros[t.id]] = t.value; C.pag = 1; render(); return true; }
+    if (t.id === "crm-msg-repor" && eGestor(S.eu)) {
+      const v = t.value.trim(), guardar = v === MSG_REPOR ? "" : v.slice(0, 600);
+      S.config = { ...(S.config || {}), crm_msg_reposicao: guardar };
+      api.definirConfig("crm_msg_reposicao", guardar).then(() => toast(guardar ? "Mensagem guardada" : "Mensagem de origem reposta")).catch(falha);
+      render(); return true;
+    }
     if (t.id === "crm-dias-repor" && eGestor(S.eu)) {
       const n = parseInt(t.value, 10);
       if (!(n >= 15 && n <= 365)) { toast("O prazo tem de estar entre 15 e 365 dias.", true); render(); return true; }

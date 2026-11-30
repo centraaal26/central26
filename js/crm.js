@@ -132,6 +132,8 @@ export function criarCrm(ctx) {
   const eTech = (v) => C.produtos[v.produto_codigo]?.linha === "tech";
   const vendasDe = (m = C.marca) => (m === "tech" ? C.vendas.filter(eTech) : m === "twentysix" ? C.vendas.filter((v) => !eTech(v)) : C.vendas);
   const caches = {};
+  // prazo da reposição (dias sem comprar), definido pela direção; por omissão 45 (o ritmo típico de quem repete é de 47 dias)
+  const diasRepor = () => { const n = parseInt(S.config?.crm_dias_repor, 10); return n >= 15 && n <= 365 ? n : 45; };
   function calc(m = C.marca) {
     if (caches[m] && caches[m].versao === C.versao) return caches[m];
     const porCod = new Map();
@@ -157,8 +159,20 @@ export function criarCrm(ctx) {
       const inter = ds.slice(1).map((d, i) => diasEntre(ds[i], d));
       r.ritmo = ds.length >= 3 ? Math.round(mediana(inter)) : null;
       r.estado = r.dias == null ? "sem" : r.dias <= 30 ? "ativo" : r.dias <= 90 ? "morno" : r.dias <= 180 ? "risco" : "perdido";
-      r.aContactar = r.compras >= 4 && r.ritmo && r.dias > r.ritmo * 1.5;
+      // a contactar: quem encomenda com regularidade e já passou 1,5 vezes o seu ritmo; os restantes, ao fim de N dias sem comprar (reposição)
+      r.regular = !!(r.compras >= 4 && r.ritmo && r.dias > r.ritmo * 1.5);
+      r.repor = !r.regular && r.dias != null && r.dias >= diasRepor();
+      r.aContactar = r.regular || r.repor;
     }
+    // quem já foi contactado depois da última compra (nos últimos 30 dias) sai da lista até voltar a passar o prazo
+    const recente = new Map();
+    const limite = Date.now() - 30 * 864e5;
+    for (const x of C.contactos) {
+      const t = Date.parse(x.criado_em); if (!(t >= limite)) continue;
+      const cl = C.clientes[x.cliente_id]; if (!cl?.codigo_multixop) continue;
+      if (!recente.has(cl.codigo_multixop) || recente.get(cl.codigo_multixop) < t) recente.set(cl.codigo_multixop, t);
+    }
+    for (const [cod, t] of recente) { const r = porCod.get(cod); if (r?.aContactar && r.ultima && t >= Date.parse(r.ultima + "T00:00:00")) { r.aContactar = false; r.contactadoEm = new Date(t).toISOString(); } }
     caches[m] = { versao: C.versao, porCod, ref };
     return caches[m];
   }
@@ -364,6 +378,8 @@ export function criarCrm(ctx) {
       dado("Valor médio por fatura", eur(docs.size ? (total - devol) / docs.size : 0)) +
       dado("Devoluções (notas de crédito)", eur(-devol), devol < 0 ? "at" : "") + dado("Ofertas", num(ofertas.reduce((s, v) => s + +v.qtd, 0)) + " un.", "", "≈ " + eur(valorOfertas) + " em produto") + "</div>";
 
+    h += secaoIndicadores();
+
     // por mês
     if (!p || p === "3m") {
       const porMes = meses.filter((m) => !p || meses.slice(-3).includes(m)).map((m) => [m, vendas.filter((v) => v.data.startsWith(m)).reduce((s, v) => s + +v.valor, 0)]);
@@ -404,8 +420,15 @@ export function criarCrm(ctx) {
     const mesAtual = new Date().getMonth(), mesSeg = (mesAtual + 1) % 12;
     const anos = visiveis().filter((c) => c.data_aniversario).map((c) => ({ c, m: +c.data_aniversario.slice(5, 7) - 1, d: +c.data_aniversario.slice(8) }))
       .filter((x) => x.m === mesAtual || x.m === mesSeg).sort((a, b) => ((a.m - mesAtual + 12) % 12) - ((b.m - mesAtual + 12) % 12) || a.d - b.d);
-    h += '<div class="duas"><section class="cartao-sec"><h3>A contactar <span class="mono" style="color:var(--faint);font-weight:400">' + contactar.length + "</span></h3><p>Clientes que costumam encomendar com regularidade e já passaram 1,5 vezes o seu intervalo habitual.</p>" +
-      (contactar.length ? '<div class="lista-crm">' + contactar.map((c) => { const s = statsDe(c); return '<div class="lc"><button class="c-link" data-acao="crm-abrir" data-id="' + c.id + '">' + esc(c.nome) + "</button><small>encomenda a cada " + s.ritmo + " dias · sem comprar há " + s.dias + ' dias</small><button class="btn sec" data-acao="crm-tarefa" data-id="' + c.id + '">' + I.plus + "Tarefa</button></div>"; }).join("") + "</div>" : '<p class="muted">Ninguém em atraso.</p>') + "</section>";
+    // os que valem mais primeiro
+    contactar.sort((a, b) => statsDe(b).total - statsDe(a).total);
+    const MAX = 40, dr = diasRepor();
+    h += '<div class="duas"><section class="cartao-sec"><h3>A contactar <span class="mono" style="color:var(--faint);font-weight:400">' + contactar.length + "</span></h3>" +
+      "<p>Quem encomenda com regularidade e já passou 1,5 vezes o seu ritmo, e todos os outros clientes ao fim de <b>" + dr + " dias</b> sem comprar (reposição). Primeiro os que valem mais. Quem foi contactado depois da última compra sai da lista durante 30 dias.</p>" +
+      (eGestor(S.eu) ? '<label class="crm-repor" for="crm-dias-repor">Prazo da reposição <input id="crm-dias-repor" class="inp mini n" type="number" min="15" max="365" step="1" value="' + dr + '"> dias</label>' : "") +
+      (contactar.length ? '<div class="lista-crm">' + contactar.slice(0, MAX).map((c) => { const s = statsDe(c); return '<div class="lc"><button class="c-link" data-acao="crm-abrir" data-id="' + c.id + '">' + esc(c.nome) + "</button><small>" +
+        (s.regular ? "encomenda a cada " + s.ritmo + " dias" : s.compras === 1 ? "comprou uma vez" : s.compras + " compras") + " · sem comprar há " + s.dias + " dias · " + eur(s.total) + '</small><button class="btn sec" data-acao="crm-tarefa" data-id="' + c.id + '">' + I.plus + "Tarefa</button></div>"; }).join("") + "</div>" +
+        (contactar.length > MAX ? '<p class="muted">E mais ' + (contactar.length - MAX) + ': vê todos em Clientes e leads → «Clientes a contactar».</p>' : "") : '<p class="muted">Ninguém em atraso.</p>') + "</section>";
     h += '<section class="cartao-sec"><h3>Aniversários</h3><p>Este mês e o próximo. A data preenche-se na ficha de cada cliente.</p>' +
       (anos.length ? '<div class="lista-crm">' + anos.map(({ c, m, d }) => '<div class="lc"><button class="c-link" data-acao="crm-abrir" data-id="' + c.id + '">' + esc(c.nome) + "</button><small>" + d + " de " + MES_L[m] + "</small></div>").join("") + "</div>" : '<p class="muted">Ainda não há datas de aniversário preenchidas.</p>') + "</section></div>";
 
@@ -424,6 +447,33 @@ export function criarCrm(ctx) {
     return h;
   }
   // Margens: precisam do custo de cada produto (sem IVA, por unidade), que só a direção muda
+  // Indicadores do plano de crescimento: quantos compram em cada mês, quantos são novos e quantos novos repetem em 60 dias
+  function secaoIndicadores() {
+    const { porCod, ref } = calc();
+    const cli = [...porCod.values()].filter((r) => r.compras > 0);
+    if (!cli.length) return "";
+    const meses = [...new Set(cli.flatMap((r) => [...r.datas].map((d) => d.slice(0, 7))))].sort().slice(-9);
+    const fimMes = (m) => { const [y, mm] = m.split("-").map(Number); return new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10); };
+    const linhas = meses.map((m) => {
+      const compraram = cli.filter((r) => [...r.datas].some((d) => d.startsWith(m))).length;
+      const novos = cli.filter((r) => r.primeira.startsWith(m));
+      const fechado = diasEntre(fimMes(m), ref) >= 60;
+      const repetiram = novos.filter((r) => [...r.datas].some((d) => d > r.primeira && diasEntre(r.primeira, d) <= 60)).length;
+      return { m, compraram, novos: novos.length, repetiram, fechado };
+    });
+    const parados = cli.filter((r) => r.dias > 90).length;
+    const docs = cli.flatMap((r) => [...r.docs.values()].filter((d) => diasEntre(d.data, ref) <= 90).map((d) => d.valor)).filter((v) => v > 0);
+    const nomeM = (m) => MES_L[+m.slice(5) - 1].slice(0, 3) + " " + m.slice(2, 4);
+    let h = '<section class="cartao-sec crm-ind"><h3>Indicadores do plano de crescimento</h3><p>Contas feitas com as faturas importadas (até ' + esc(rotData(ref)) + "). A segunda encomenda é o ponto a acompanhar.</p>";
+    h += '<div class="dados">' + dado("Clientes que já compraram", num(cli.length)) + dado("Sem comprar há mais de 90 dias", num(parados), parados ? "at" : "", Math.round((parados / cli.length) * 100) + "% dos clientes") +
+      dado("Encomenda mediana", eur(docs.length ? mediana(docs) : 0), "", "últimos 90 dias") + "</div>";
+    h += '<div class="crm-ind-t"><table class="crm-tabela"><thead><tr><th>Mês</th><th class="n">Compraram</th><th class="n">Novos</th><th class="n">Novos que repetiram em 60 dias</th></tr></thead><tbody>' +
+      linhas.slice().reverse().map((l) => "<tr><td>" + esc(nomeM(l.m)) + '</td><td class="n">' + num(l.compraram) + '</td><td class="n">' + num(l.novos) + '</td><td class="n">' +
+        (!l.novos ? "—" : l.fechado ? num(l.repetiram) + " · " + Math.round((l.repetiram / l.novos) * 100) + "%" : '<span class="muted">' + num(l.repetiram) + " até agora</span>") + "</td></tr>").join("") + "</tbody></table></div>" +
+      '<p class="nota-tab">«Novos que repetiram» só fica fechado 60 dias depois do fim do mês.</p></section>';
+    return h;
+  }
+
   function secaoMargens(vendas) {
     if (!C.custos) return "";
     const g = eGestor(S.eu), uni = (v) => (v.tipo === "NC" ? -Math.abs(+v.qtd) : +v.qtd);
@@ -678,6 +728,14 @@ export function criarCrm(ctx) {
     const t = e.target, id = S.aberto?.tipo === "cliente" ? S.aberto.id : null;
     const filtros = { "crm-fetapa": "fEtapa", "crm-festado": "fEstado", "crm-fdist": "fDistrito", "crm-fresp": "fResp", "crm-ordem": "ordem", "crm-fundist": "funilDistrito", "crm-funresp": "funilResp", "crm-periodo": "periodo" };
     if (filtros[t.id]) { C[filtros[t.id]] = t.value; C.pag = 1; render(); return true; }
+    if (t.id === "crm-dias-repor" && eGestor(S.eu)) {
+      const n = parseInt(t.value, 10);
+      if (!(n >= 15 && n <= 365)) { toast("O prazo tem de estar entre 15 e 365 dias.", true); render(); return true; }
+      const antes = S.config?.crm_dias_repor;
+      S.config = { ...(S.config || {}), crm_dias_repor: String(n) }; C.versao++; render();
+      api.definirConfig("crm_dias_repor", n).then(() => toast("Prazo da reposição: " + n + " dias")).catch((e2) => { S.config.crm_dias_repor = antes; C.versao++; render(); falha(e2); });
+      return true;
+    }
     if (t.dataset?.crmCusto) {
       const cod = t.dataset.crmCusto, txt = t.value.trim().replace(/\s|€/g, "").replace(",", "."), v = txt === "" ? null : Number(txt);
       if (v != null && (!Number.isFinite(v) || v < 0)) { toast("Escreve o custo em euros, por exemplo 3,20.", true); return true; }
@@ -718,7 +776,7 @@ export function criarCrm(ctx) {
       if (!texto && !prox) { toast("Escreve o que aconteceu ou o próximo passo.", true); return true; }
       try {
         const r = await api.crm.contacto({ cliente_id: id, tipo, texto, proximo_passo: prox, data_proximo: data });
-        if (!C.contactos.some((x) => x.id === r.id)) C.contactos.unshift(r);
+        if (!C.contactos.some((x) => x.id === r.id)) { C.contactos.unshift(r); C.versao++; }
         if (c.etapa === "lead" && ["chamada", "visita", "whatsapp", "email", "reuniao"].includes(tipo)) gravar(id, { etapa: "contactado" });
         if (c.etapa !== "cliente" && tipo === "proposta") gravar(id, { etapa: "proposta" });
         if (prox && $("#ct-tarefa").checked) {

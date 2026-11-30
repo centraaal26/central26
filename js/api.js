@@ -458,6 +458,8 @@ export function criarApi() {
       },
     },
     // Leitura de caixa das barbearias e «Os meus números» (script 35 e função «leitura-caixa»)
+    // Definições gerais da direção (tabela configuracao: chave → valor em texto)
+    async definirConfig(chave, valor) { ok(await sb.from("configuracao").upsert({ chave, valor: String(valor), atualizado_em: new Date().toISOString() })); },
     // Avaliação das empresas (só a direção, script 38)
     aval: {
       async carregar() { return ok(await sb.from("aval_empresas").select("*").order("ordem").order("nome")); },

@@ -171,7 +171,7 @@ export function criarChamadas(ctx) {
       const dur = T.inicio ? Math.round(((T.fim || Date.now()) - T.inicio) / 1000) : null;
       const reg = await api.chamadas.guardar({ cliente_id: c.id, duracao_seg: dur, modo: T.modo, resumo: T.resumo, proximo_passo: T.prox || null, data_proximo: T.dataProx || null });
       const ct = await api.crm.contacto({ cliente_id: c.id, tipo: "chamada", texto: "Assistente de chamada: " + String(T.resumo.resumo || "").slice(0, 400), proximo_passo: T.prox || "", data_proximo: T.dataProx || null }).catch(() => null);
-      if (ct?.id && Array.isArray(S.crm?.contactos) && !S.crm.contactos.some((x) => x.id === ct.id)) S.crm.contactos.unshift(ct);
+      if (ct?.id && Array.isArray(S.crm?.contactos) && !S.crm.contactos.some((x) => x.id === ct.id)) { S.crm.contactos.unshift(ct); S.crm.versao++; }
       if (c.etapa === "lead") api.crm.atualizar(c.id, { etapa: "contactado" }).catch(() => null);
       if (T.tarefa && T.prox) {
         const t = await criarTarefa({ titulo: T.prox + " · " + c.nome, marca: c.marca === "tech" ? "tech" : "twentysix", freq: "unica", prioridade: "media", prazo: T.dataProx || null,

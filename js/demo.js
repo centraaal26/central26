@@ -133,6 +133,7 @@ export function criarDemo() {
       async reclamar() { const j = ganchos.impTeste || null; ganchos.impTeste = null; return j; }, async concluir() {},
       subscrever() { return () => {}; },
     },
+    async definirConfig() { /* no modo de demonstração fica só em memória (S.config) */ },
     // Avaliação (exemplo): números fictícios para mostrar o simulador
     aval: (() => {
       const e = (nome, tipo, ordem, f) => ({ id: uid(), nome, tipo, ordem, loja_id: null, notas: "", atualizado_em: agora(), ...f });

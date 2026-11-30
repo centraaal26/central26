@@ -390,6 +390,11 @@ Automática para as contas do departamento Barbearias (nunca para a direção). 
 - O áudio não é gravado e a transcrição não é guardada (só o resumo). A transcrição em direto é feita pelo serviço de voz do navegador. O cliente tem de ser avisado no início da chamada; a equipa também tem de saber como a ferramenta funciona.
 - Sem computador por perto: **Só escrever notas** (ou ditar com o teclado do telemóvel) e pedir o resumo no fim.
 
+### 3z-l. Reposição e indicadores do plano de crescimento (Comercial → Análise)
+- **A contactar** passou a incluir a reposição: além de quem encomenda com regularidade e passou 1,5 vezes o seu ritmo, entram todos os clientes ao fim de N dias sem comprar (por omissão 45; a direção muda o prazo na própria secção, guardado em `configuracao.crm_dias_repor`). Primeiro os que valem mais. Quem teve um contacto registado depois da última compra sai da lista durante 30 dias.
+- **Indicadores do plano de crescimento**: clientes que já compraram, quantos estão sem comprar há mais de 90 dias, encomenda mediana dos últimos 90 dias e, mês a mês, quantos compraram, quantos são novos e quantos novos repetiram em 60 dias.
+- Os números contam a partir da última fatura importada: importar o SAF-T todos os meses.
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

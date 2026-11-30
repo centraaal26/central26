@@ -2477,3 +2477,5 @@ body.protegida img{-webkit-user-drag:none}
 .ch-sec .ch-topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
 .ch-sec .ch-topo .ch-ajuda{margin:0;flex:1 1 240px}
 .ch-sec .ch-btn{margin-left:0}
+.crm-repor{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.crm-ind-t{overflow-x:auto}.crm-ind-t table{min-width:420px}

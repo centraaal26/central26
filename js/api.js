@@ -459,6 +459,7 @@ export function criarApi() {
     },
     // Leitura de caixa das barbearias e «Os meus números» (script 35 e função «leitura-caixa»)
     // Definições gerais da direção (tabela configuracao: chave → valor em texto)
+    async semaforo() { const { data, error } = await sb.rpc("dir_semaforo"); if (error) throw error; return data; },
     async definirConfig(chave, valor) { ok(await sb.from("configuracao").upsert({ chave, valor: String(valor), atualizado_em: new Date().toISOString() })); },
     // Avaliação das empresas (só a direção, script 38)
     aval: {
@@ -487,6 +488,7 @@ export function criarApi() {
         return { leituras: ok(l), alias: ok(a) };
       },
       async ler(loja, imagem) { return invocar("leitura-caixa", { loja_id: loja, imagem, tipo: "image/jpeg" }); },
+      async comissao() { const { data, error } = await sb.rpc("bar_comissao_produtos"); return error ? 15 : Number(data); },
       async guardar(r) {
         const campos = { loja_id: r.loja_id, dia: r.dia, entradas: r.entradas, total_faturado: r.total_faturado ?? null, pagamentos: r.pagamentos || {} };
         if (r.id) return ok(await sb.from("bar_leituras").update(campos).eq("id", r.id).select().single());

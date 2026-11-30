@@ -227,9 +227,10 @@ export function criarCrm(ctx) {
     let h = '<div class="cab"><div><div class="eyebrow neutro">Departamento Comercial' + (ref ? " · faturação até " + esc(rotData(ref)) : "") + "</div><h1>Comercial</h1></div>" +
       (C.estado === "pronto" ? '<div class="acts"><button class="btn pri" data-acao="crm-novo">' + I.plus + "Novo cliente ou lead</button></div>" : "") + "</div>";
     const nAbordar = ctx.abordar?.contagem() || 0;
-    const tabs = [["clientes", "Clientes e leads"], ...(ctx.abordar ? [["abordar", "Abordar hoje" + (nAbordar ? " (" + nAbordar + ")" : "")]] : []), ["funil", "Funil"], ["mapa", "Mapa"], ["analise", "Análise"], ["proformas", "Proformas"], ...(ctx.loja ? [["loja", "Loja online"]] : [])];
+    const tabs = [["clientes", "Clientes e leads"], ...(ctx.abordar ? [["abordar", "Abordar hoje" + (nAbordar ? " (" + nAbordar + ")" : "")]] : []), ["funil", "Funil"], ["mapa", "Mapa"], ["analise", "Análise"], ["proformas", "Proformas"], ...(ctx.loja ? [["loja", "Loja online"]] : []), ...(ctx.credito ? [["credito", "Simulador 26 Tech"]] : [])];
     if (podeImportar(S.eu)) tabs.push(["importar", "Importar"]);
     h += '<div class="tabs" role="tablist">' + tabs.map(([k, r]) => '<button class="tab" role="tab" data-acao="crm-tab" data-tab="' + k + '" aria-selected="' + (C.tab === k) + '">' + r + "</button>").join("") + "</div>";
+    if (C.tab === "credito" && ctx.credito) return h + ctx.credito.vista();
     if (["clientes", "funil", "mapa", "analise"].includes(C.tab) && C.estado === "pronto")
       h += '<div class="crm-marcas" role="group" aria-label="Marca">' + [["todas", "Tudo"], ["twentysix", "TwentySix"], ["tech", "26 Tech"]].map(([k, r]) =>
         '<button data-acao="crm-marca" data-m="' + k + '" aria-pressed="' + (C.marca === k) + '"' + (k !== "todas" ? ' data-marca-cor="' + k + '"' : "") + "><i></i>" + r + "</button>").join("") + "</div>";

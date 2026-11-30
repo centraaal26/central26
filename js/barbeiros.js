@@ -11,6 +11,10 @@ const num = (v) => (Number(v) || 0).toLocaleString("pt-PT", { maximumFractionDig
 const lerNum = (t) => { const s = String(t ?? "").replace(/\s|€/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."); if (s === "") return 0; const n = Number(s); return Number.isFinite(n) ? n : 0; };
 const diaPt = (d) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "");
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+// produtos vendidos ao balcão (o resto são serviços): pelo nome que aparece na leitura; o responsável confirma ao guardar
+const RE_PRODUTO = /\b(CLAY|MIST|SPARK|FOG|BLAZE|DUST|RIVER|SALT|BOOSTER|BALM|BALSAMO|BÁLSAMO|OIL|OLEO|ÓLEO|SHAMPOO|CHAMPO|CHAMPÔ|HACK|UNITY|XSCALP|POMADA|CERA|LACA|TONIC|TÓNICO|TONICO|AFTER ?SHAVE|PRE ?SHAVE|SHAVE CREAM|PRODUTO|PRODUTOS|REVENDA)\b/;
+const eProduto = (e) => (e?.tipo ? e.tipo === "produto" : RE_PRODUTO.test(String(e?.servico || "").toUpperCase()));
+const soma = (l, f) => l.reduce((s, e) => s + (+e[f] || 0), 0);
 
 export function criarBarbeiros(ctx) {
   const { S, api, esc, I, toast, falha, render, ativos } = ctx;
@@ -39,7 +43,7 @@ export function criarBarbeiros(ctx) {
     let h = '<div class="loj-topo"><div><b>Leitura de caixa · ' + esc(loja.nome) + "</b><small>Todos os dias, no fecho: fotografa a leitura de caixa do Multixop. A Central lê os serviços de cada barbeiro e tu confirmas antes de guardar.</small></div></div>";
     const r = B.rascunho && B.rascunho.loja_id === loja.id ? B.rascunho : null;
     if (r) return h + blocoRascunho(r, x);
-    h += '<div class="bar-estado' + (deHoje ? " ok" : "") + '"><i></i><span>' + (deHoje ? "<b>A leitura de hoje está registada.</b> " + num(deHoje.entradas.reduce((s, e) => s + (+e.qtd || 0), 0)) + " serviços · " + eur(deHoje.total_entradas) + " de entradas." : "<b>Ainda não há leitura de hoje.</b> Fotografa-a no fecho da loja.") + "</span></div>";
+    h += '<div class="bar-estado' + (deHoje ? " ok" : "") + '"><i></i><span>' + (deHoje ? "<b>A leitura de hoje está registada.</b> " + num(soma(deHoje.entradas.filter((e) => !eProduto(e)), "qtd")) + " serviços · " + eur(deHoje.total_entradas) + " de entradas." : "<b>Ainda não há leitura de hoje.</b> Fotografa-a no fecho da loja.") + "</span></div>";
     h += '<div class="acts">' + (B.lendo === loja.id
       ? '<button class="btn pri" disabled>' + I.ia + "A ler a foto (pode levar meio minuto)…</button>"
       : '<label class="btn pri" for="bar-foto">' + I.plus + "Fotografar a leitura de caixa</label>" + '<input id="bar-foto" type="file" accept="image/*" capture="environment" data-loja="' + esc(loja.id) + '" hidden>' +
@@ -49,17 +53,33 @@ export function criarBarbeiros(ctx) {
       h += '<section class="cartao-sec"><h3>Últimos dias</h3><div class="tabela-scroll"><table class="crm-tabela bar-dias"><thead><tr><th>Dia</th><th class="n">Serviços</th><th class="n">Entradas</th><th class="n">Faturado</th><th>Barbeiros</th><th></th></tr></thead><tbody>' +
         x.leituras.slice(0, 21).map((l) => {
           const nomes = [...new Set(l.entradas.map((e) => e.barbeiro))];
-          return "<tr><td><b>" + esc(DIAS[new Date(l.dia + "T12:00").getDay()]) + "</b> " + esc(diaPt(l.dia)) + '</td><td class="n">' + num(l.entradas.reduce((s, e) => s + (+e.qtd || 0), 0)) + '</td><td class="n">' + eur(l.total_entradas) +
+          return "<tr><td><b>" + esc(DIAS[new Date(l.dia + "T12:00").getDay()]) + "</b> " + esc(diaPt(l.dia)) + '</td><td class="n">' + num(soma(l.entradas.filter((e) => !eProduto(e)), "qtd")) + '</td><td class="n">' + eur(l.total_entradas) +
             '</td><td class="n">' + (l.total_faturado == null ? "—" : eur(l.total_faturado)) + "</td><td>" + esc(nomes.join(", ")) + '</td><td><button class="ib" data-acao="bar-editar" data-id="' + l.id + '" data-loja="' + esc(loja.id) + '">Ver ou corrigir</button></td></tr>';
         }).join("") + "</tbody></table></div></section>";
     }
+    h += blocoProdutos(x);
     h += blocoAlias(loja, x);
     return h;
   }
 
+  // produtos vendidos ao balcão neste mês, por barbeiro (só o responsável da loja e a direção veem)
+  function blocoProdutos(x) {
+    const mes = ymd(new Date()).slice(0, 7), porB = new Map();
+    for (const l of x.leituras.filter((l) => l.dia.startsWith(mes))) for (const e of l.entradas.filter(eProduto)) {
+      const z = porB.get(e.barbeiro) || { q: 0, v: 0 }; z.q += +e.qtd || 0; z.v += +e.valor || 0; porB.set(e.barbeiro, z);
+    }
+    const lista = [...porB.entries()].sort((a, b) => b[1].v - a[1].v), pc = B.comissao ?? 15;
+    if (B.comissao === undefined) { B.comissao = null; api.caixa.comissao().then((c) => { B.comissao = c; render(); }).catch(() => { B.comissao = 15; }); }
+    let h = '<section class="cartao-sec"><h3>Produtos vendidos ao balcão · ' + esc(MES_L[+mes.slice(5) - 1]) + '</h3><p class="muted">Linhas da leitura marcadas como produto. Comissão estimada de ' + num(pc) + "% sobre o valor vendido.</p>";
+    if (!lista.length) return h + '<p class="muted">Ainda não há produtos vendidos este mês. Ao confirmar a leitura, marca como «Produto» as linhas de produtos.</p></section>';
+    const mx = lista[0][1].v || 1;
+    h += '<div class="barras-h">' + lista.map(([b, z], i) => '<div class="bh"><span class="bh-r">' + (i + 1) + ".º " + esc(b) + '</span><span class="bh-v">' + num(z.q) + " un. · " + eur(z.v) + " <small>comissão " + eur((z.v * pc) / 100) + '</small></span><div class="barra-p"><i style="width:' + Math.max(2, (z.v / mx) * 100) + '%"></i></div></div>').join("") + "</div>";
+    return h + "</section>";
+  }
+
   function blocoRascunho(r, x) {
     const existe = x.leituras.find((l) => l.dia === r.dia && l.id !== r.id);
-    const total = r.entradas.reduce((s, e) => s + (+e.valor || 0), 0), qtd = r.entradas.reduce((s, e) => s + (+e.qtd || 0), 0);
+    const total = soma(r.entradas, "valor"), qtd = soma(r.entradas.filter((e) => !eProduto(e)), "qtd"), qp = soma(r.entradas.filter(eProduto), "qtd");
     let h = '<section class="cartao-sec bar-rasc"><h3>' + (r.id ? "Corrigir a leitura" : "Confirma a leitura antes de guardar") + "</h3>";
     if (r.lido) h += '<p class="muted">Lido da foto' + (r.intervalo ? " (" + esc(r.intervalo) + ")" : "") + ". Confirma cada linha com a leitura em papel e corrige o que for preciso.</p>";
     if ((r.avisos || []).length) h += '<div class="aviso"><span>' + r.avisos.map(esc).join("<br>") + "</span></div>";
@@ -70,9 +90,10 @@ export function criarBarbeiros(ctx) {
       '<input aria-label="Serviço" data-bar-l="' + i + '" data-campo="servico" value="' + esc(e.servico) + '" placeholder="Serviço" autocomplete="off">' +
       '<input aria-label="Quantidade" class="n" data-bar-l="' + i + '" data-campo="qtd" inputmode="decimal" value="' + esc(String(e.qtd).replace(".", ",")) + '">' +
       '<input aria-label="Valor" class="n" data-bar-l="' + i + '" data-campo="valor" inputmode="decimal" value="' + esc((+e.valor || 0).toFixed(2).replace(".", ",")) + '">' +
+      '<label class="bar-prod" title="Produto vendido ao balcão"><input type="checkbox" data-bar-prod="' + i + '"' + (eProduto(e) ? " checked" : "") + "><span>Produto</span></label>" +
       '<button class="ib" data-acao="bar-linha-x" data-i="' + i + '" aria-label="Tirar a linha">' + I.x + "</button></div>").join("") + "</div>" +
       '<button class="c-link" data-acao="bar-linha-mais">+ Acrescentar linha</button>';
-    h += '<div class="bar-tot"><div><span>Serviços</span><b id="bar-t-q">' + num(qtd) + '</b></div><div><span>Entradas</span><b id="bar-t-v">' + eur(total) + "</b></div>" +
+    h += '<div class="bar-tot"><div><span>Serviços</span><b id="bar-t-q">' + num(qtd) + '</b></div>' + (qp ? '<div><span>Produtos</span><b>' + num(qp) + " un.</b></div>" : "") + '<div><span>Entradas</span><b id="bar-t-v">' + eur(total) + "</b></div>" +
       '<div><label for="bar-fat">Total faturado</label><input id="bar-fat" inputmode="decimal" value="' + (r.faturado == null ? "" : String(r.faturado).replace(".", ",")) + '" placeholder="—"></div></div>';
     const pag = Object.entries(r.pagamentos || {});
     if (pag.length) h += '<p class="muted">Pagamentos: ' + pag.map(([k, v]) => esc(k.toLowerCase()) + " " + eur(v)).join(" · ") + "</p>";
@@ -105,7 +126,7 @@ export function criarBarbeiros(ctx) {
     B.lendo = lojaId; render();
     try {
       const r = await api.caixa.ler(lojaId, await reduzir(ficheiro));
-      B.rascunho = { loja_id: lojaId, dia: r.dia || ymd(new Date()), entradas: r.entradas || [], faturado: r.faturado, pagamentos: r.pagamentos || {}, avisos: r.avisos || [], intervalo: r.intervalo, lido: true };
+      B.rascunho = { loja_id: lojaId, dia: r.dia || ymd(new Date()), entradas: (r.entradas || []).map((e) => ({ ...e, tipo: eProduto(e) ? "produto" : "servico" })), faturado: r.faturado, pagamentos: r.pagamentos || {}, avisos: r.avisos || [], intervalo: r.intervalo, lido: true };
       if (!B.rascunho.entradas.length) B.rascunho.avisos = [...B.rascunho.avisos, "Não encontrei linhas de entradas por barbeiro. Escreve-as à mão ou tira outra foto."];
     } catch (e) { falha(e); }
     B.lendo = ""; render();
@@ -122,7 +143,7 @@ export function criarBarbeiros(ctx) {
   async function guardar() {
     guardarRascunhoDoEcra();
     const r = B.rascunho; if (!r || B.aGuardar) return;
-    const entradas = r.entradas.filter((e) => e.barbeiro && (+e.qtd || +e.valor)).map((e) => ({ barbeiro: e.barbeiro, servico: e.servico || "", qtd: +e.qtd || 0, valor: Math.round((+e.valor || 0) * 100) / 100 }));
+    const entradas = r.entradas.filter((e) => e.barbeiro && (+e.qtd || +e.valor)).map((e) => ({ barbeiro: e.barbeiro, servico: e.servico || "", qtd: +e.qtd || 0, valor: Math.round((+e.valor || 0) * 100) / 100, tipo: eProduto(e) ? "produto" : "servico" }));
     if (!entradas.length) { toast("Falta pelo menos uma linha com barbeiro e valor.", true); return; }
     if (!r.dia || r.dia > ymd(new Date())) { toast("Escolhe o dia da leitura.", true); return; }
     B.aGuardar = true; render();
@@ -156,8 +177,8 @@ export function criarBarbeiros(ctx) {
     if (x.estado === "falta") return h + '<div class="vazio"><h3>Ainda não está disponível</h3><p>A direção ainda está a preparar esta área.</p></div>';
     if (x.estado === "erro") return h + '<div class="aviso erro">Não foi possível carregar os teus números: ' + esc(x.erro || "") + "</div>";
     if (!x.ligado) return h + '<div class="vazio"><h3>Ainda não estás ligado à leitura de caixa</h3><p>Pede ao responsável da tua loja para ligar o teu nome da leitura à tua conta (Lojas → Leitura de caixa → Barbeiros da leitura).</p></div>';
-    const l = x.linhas || [];
-    if (!l.length) return h + '<div class="vazio"><h3>Sem registos neste mês</h3><p>Os números aparecem quando a leitura de caixa da loja for registada.</p></div>';
+    const todas = x.linhas || [], l = todas.filter((e) => e.tipo !== "produto"), lp = todas.filter((e) => e.tipo === "produto");
+    if (!todas.length) return h + '<div class="vazio"><h3>Sem registos neste mês</h3><p>Os números aparecem quando a leitura de caixa da loja for registada.</p></div>';
     const qtd = l.reduce((s, e) => s + +e.qtd, 0), val = l.reduce((s, e) => s + +e.valor, 0), dias = new Set(l.map((e) => e.dia)).size;
     const lj = (x.lojas || [])[0], mv = lj ? +lj.media_valor : 0, ms = lj ? +lj.media_servicos : 0;
     const comp = (meu, media) => (media ? Math.round(((meu - media) / media) * 100) : null);
@@ -175,6 +196,12 @@ export function criarBarbeiros(ctx) {
     const porD = new Map(); for (const e of l) { const z = porD.get(e.dia) || { q: 0, v: 0 }; z.q += +e.qtd; z.v += +e.valor; porD.set(e.dia, z); }
     h += '<section class="cartao-sec"><h3>Dia a dia</h3><div class="bar-dd">' + [...porD.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([d, z]) =>
       '<div><span>' + esc(DIAS[new Date(d + "T12:00").getDay()]) + " " + esc(d.slice(8, 10) + "/" + d.slice(5, 7)) + "</span><b>" + num(z.q) + (z.q === 1 ? " serviço" : " serviços") + "</b>" + valorProtegido(eur(z.v)) + "</div>").join("") + "</div></section>";
+    // produtos vendidos ao balcão
+    const pq = soma(lp, "qtd"), pv = soma(lp, "valor"), pc = Number(x.comissao ?? 15), pos = (x.produtos || [])[0];
+    h += '<section class="cartao-sec"><h3>Produtos vendidos</h3>' + (lp.length
+      ? '<div class="dados">' + dado("Unidades", num(pq)) + dado("Valor vendido", valorProtegido(eur(pv))) + dado("Comissão estimada", valorProtegido(eur((pv * pc) / 100)), num(pc) + "% do valor vendido") +
+        (pos ? dado("Na tua loja", pos.posicao + ".º", "em " + pos.vendedores + (pos.vendedores === 1 ? " barbeiro que vendeu" : " barbeiros que venderam")) : "") + "</div>"
+      : '<p class="muted">Ainda não tens produtos vendidos este mês. Cada produto que vendes ao balcão conta para a tua comissão.</p>') + "</section>";
     h += '<p class="nota-tab">A média da loja é calculada com todos os barbeiros que tiveram serviços neste mês, sem nomes. As metas e os prémios aparecem aqui quando a direção os definir.</p>';
     return h;
   }
@@ -206,6 +233,7 @@ export function criarBarbeiros(ctx) {
     const t = e.target;
     if (t.id === "bar-foto" && t.files?.[0]) { lerFoto(t.dataset.loja, t.files[0]); t.value = ""; return true; }
     if (t.id === "bar-mes" && t.value) { B.mes = t.value; carregarMeus(); return true; }
+    if (t.dataset?.barProd != null) { guardarRascunhoDoEcra(); const e = B.rascunho?.entradas[+t.dataset.barProd]; if (e) e.tipo = t.checked ? "produto" : "servico"; render(); return true; }
     if (t.dataset?.barAlias != null) {
       const loja = t.dataset.loja, nome = t.dataset.barAlias, x = B.lojas[loja];
       api.caixa.alias(loja, nome, t.value || null).then(() => { if (x) { x.alias = x.alias.filter((a) => a.nome !== nome); if (t.value) x.alias.push({ loja_id: loja, nome, perfil_id: t.value }); } render(); toast(t.value ? "Ligado" : "Desligado"); }).catch(falha);
@@ -218,11 +246,11 @@ export function criarBarbeiros(ctx) {
     guardarRascunhoDoEcra();
     const r = B.rascunho; if (!r) return true;
     const q = document.getElementById("bar-t-q"), v = document.getElementById("bar-t-v");
-    if (q) q.textContent = num(r.entradas.reduce((s, x) => s + (+x.qtd || 0), 0));
+    if (q) q.textContent = num(soma(r.entradas.filter((x) => !eProduto(x)), "qtd"));
     if (v) v.textContent = eur(r.entradas.reduce((s, x) => s + (+x.valor || 0), 0));
     return true;
   }
-  function reiniciar() { Object.assign(B, { lojas: {}, lendo: "", rascunho: null, meus: null, aGuardar: false }); }
+  function reiniciar() { Object.assign(B, { lojas: {}, lendo: "", rascunho: null, meus: null, aGuardar: false, comissao: undefined }); }
   const podeCaixa = (lojas) => eGestor(S.eu) || lojas.some((l) => l.responsavel_id === S.eu?.id);
 
   return { vistaCaixa, vistaNumeros, visivelNumeros, podeCaixa, clique, mudar, escrever, reiniciar };

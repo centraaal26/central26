@@ -133,6 +133,11 @@ export function criarDemo() {
       async reclamar() { const j = ganchos.impTeste || null; ganchos.impTeste = null; return j; }, async concluir() {},
       subscrever() { return () => {}; },
     },
+    async semaforo() {
+      const d = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
+      return { ultima_venda: d(5), ativos: 58, ativos_antes: 61, parados: 41, parados_antes: 38, contactos_7: 12, contactos_ant: 9,
+        leituras: [{ loja_id: "morro", nome: "Jardim do Morro", dias: 6 }, { loja_id: "santo-ovidio", nome: "Santo Ovídio", dias: 5 }, { loja_id: "porto", nome: "Porto", dias: 2 }] };
+    },
     async definirConfig() { /* no modo de demonstração fica só em memória (S.config) */ },
     // Avaliação (exemplo): números fictícios para mostrar o simulador
     aval: (() => {
@@ -172,12 +177,14 @@ export function criarDemo() {
     // Leitura de caixa (exemplo): sem IA, a «leitura» devolve sempre o mesmo exemplo
     caixa: (() => {
       const dia = (n) => ymd(new Date(Date.now() - n * 864e5));
-      const ex = (n, f) => [{ barbeiro: "JOAO", servico: "CABELO", qtd: 7 - f, valor: (7 - f) * 16 }, { barbeiro: "JOAO", servico: "COMBO", qtd: 4, valor: 96 }, { barbeiro: "NUNO", servico: "CABELO", qtd: 3 + f, valor: (3 + f) * 16 }, { barbeiro: "NUNO", servico: "COMBO", qtd: 2, valor: 48 }];
+      const ex = (n, f) => [{ barbeiro: "JOAO", servico: "CABELO", qtd: 7 - f, valor: (7 - f) * 16 }, { barbeiro: "JOAO", servico: "COMBO", qtd: 4, valor: 96 }, { barbeiro: "NUNO", servico: "CABELO", qtd: 3 + f, valor: (3 + f) * 16 }, { barbeiro: "NUNO", servico: "COMBO", qtd: 2, valor: 48 },
+        ...(n % 2 ? [{ barbeiro: "JOAO", servico: "CLAY", qtd: 1, valor: 19.48, tipo: "produto" }] : [{ barbeiro: "NUNO", servico: "MIST", qtd: 2, valor: 38.96, tipo: "produto" }])];
       const soma = (e) => e.reduce((t, x) => t + x.valor, 0);
       const w = { leituras: [1, 2, 3, 4].map((n) => { const e = ex(n, n % 3); return { id: uid(), loja_id: "madalena", dia: dia(n), entradas: e, total_entradas: soma(e), total_faturado: Math.round(soma(e) * 0.45), pagamentos: { MULTIBANCO: Math.round(soma(e) * 0.45) }, criado_em: agora() }; }),
         alias: [{ loja_id: "madalena", nome: "JOAO", perfil_id: "p-barbeiro" }] };
       return {
         async carregar(loja) { return structuredClone({ leituras: w.leituras.filter((l) => l.loja_id === loja).sort((a, b) => (a.dia < b.dia ? 1 : -1)), alias: w.alias.filter((a) => a.loja_id === loja) }); },
+        async comissao() { return 15; },
         async ler() {
           await new Promise((r) => setTimeout(r, 900));
           return { ok: true, dia: dia(0), intervalo: "exemplo", entradas: ex(0, 0), soma_entradas: 304, faturado: 136, pagamentos: { MULTIBANCO: 136 }, avisos: ["Modo de demonstração: esta leitura é sempre o mesmo exemplo, sem ler a foto."] };
@@ -192,9 +199,12 @@ export function criarDemo() {
         async meus(de, ate) {
           const a = w.alias.filter((x) => x.perfil_id === euId);
           const linhas = w.leituras.filter((l) => l.dia >= de && l.dia <= ate && a.some((x) => x.loja_id === l.loja_id)).flatMap((l) => l.entradas.map((e) => ({ ...e, loja_id: l.loja_id, dia: l.dia })));
-          const minhas = linhas.filter((e) => a.some((x) => x.loja_id === e.loja_id && x.nome === e.barbeiro)).map((e) => ({ loja_id: e.loja_id, dia: e.dia, servico: e.servico, qtd: e.qtd, valor: e.valor }));
-          const n = new Set(linhas.map((e) => e.barbeiro)).size || 1;
-          return { ligado: a.length > 0, linhas: minhas, lojas: a.length ? [{ loja_id: a[0].loja_id, barbeiros: n, dias: new Set(linhas.map((e) => e.dia)).size, media_valor: soma(linhas) / n, media_servicos: linhas.reduce((t, e) => t + e.qtd, 0) / n }] : [] };
+          const minhas = linhas.filter((e) => a.some((x) => x.loja_id === e.loja_id && x.nome === e.barbeiro)).map((e) => ({ loja_id: e.loja_id, dia: e.dia, servico: e.servico, qtd: e.qtd, valor: e.valor, tipo: e.tipo || "servico" }));
+          const serv = linhas.filter((e) => e.tipo !== "produto"), n = new Set(serv.map((e) => e.barbeiro)).size || 1;
+          const pv = new Map(); for (const e of linhas.filter((e) => e.tipo === "produto")) pv.set(e.barbeiro, (pv.get(e.barbeiro) || 0) + e.valor);
+          const ord = [...pv.entries()].sort((x, y) => y[1] - x[1]).map(([b]) => b), meu = a[0] ? ord.indexOf(a[0].nome) : -1;
+          return { ligado: a.length > 0, comissao: 15, linhas: minhas, lojas: a.length ? [{ loja_id: a[0].loja_id, barbeiros: n, dias: new Set(serv.map((e) => e.dia)).size, media_valor: soma(serv) / n, media_servicos: serv.reduce((t, e) => t + e.qtd, 0) / n }] : [],
+            produtos: meu >= 0 ? [{ loja_id: a[0].loja_id, posicao: meu + 1, vendedores: ord.length }] : [] };
         },
       };
     })(),

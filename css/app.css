@@ -2489,3 +2489,60 @@ body.protegida img{-webkit-user-drag:none}
 @media (max-width:560px){.lc{grid-template-columns:1fr}.lc .lc-acts{grid-row:auto;grid-column:1;justify-content:flex-start;margin-top:6px}}
 .lc-tel{display:inline-flex;gap:6px;align-items:center}
 .lc-tel .inp.mini{max-width:140px;font-family:var(--f-mono)}
+.bar-linha{grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) 70px 100px auto 32px}
+.bar-prod{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer}
+.bar-prod input{width:16px;height:16px;margin:0;padding:0}
+@media (max-width:720px){
+  .bar-linha{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 32px;grid-template-areas:"b s x" "q v x" "p p x"}
+  .bar-linha .bar-prod{grid-area:p}
+}
+/* simulador de financiamento 26 Tech */
+.cr-intro p{margin:0 0 14px;color:var(--muted);font-size:14px;line-height:1.5;max-width:70ch}
+.cr-grelha{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.cr-grelha>.cartao-sec{margin:0;min-width:0}
+.cr-campos{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.cr-campo{display:flex;flex-direction:column;gap:5px;min-width:0}
+.cr-campo>span:first-child{font-size:13px;font-weight:600;display:flex;flex-direction:column;gap:1px}
+.cr-campo small{font-weight:400;font-size:11.5px;color:var(--faint);line-height:1.3}
+.cr-campo .sel{height:40px;max-width:none;width:100%;color:var(--ink);font:inherit;font-size:14px}
+.cr-nome{margin-bottom:12px}
+.cr-txt{height:40px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;min-width:0}
+.cr-nota{margin:12px 0 0;font-size:13px;color:var(--muted);line-height:1.45}
+.cr-res{margin-top:16px}
+.cr-res .dados{margin-bottom:12px}
+.cr-res .dado.neg b{color:var(--danger)}
+.cr-res .acts{margin-top:14px}
+@media (max-width:820px){.cr-grelha{grid-template-columns:1fr}}
+@media (max-width:420px){.cr-campos{grid-template-columns:1fr}}
+/* semáforo do plano (Início da direção) */
+.semaforo h2{margin-bottom:10px}
+.sem-lista{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.sem-lista li+li{border-top:1px solid var(--line)}
+.sem-l{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit}
+.sem-l:hover{background:var(--hover)}
+.sem-luz{width:12px;height:12px;border-radius:50%;background:var(--faint);box-shadow:0 0 0 4px var(--sunken)}
+.sem-verde .sem-luz{background:var(--ok);box-shadow:0 0 0 4px var(--ok-bg)}
+.sem-amarelo .sem-luz{background:var(--warn);box-shadow:0 0 0 4px var(--warn-bg)}
+.sem-vermelho .sem-luz{background:var(--danger);box-shadow:0 0 0 4px var(--danger-bg)}
+.sem-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sem-t b{font-weight:600;font-size:14px}
+.sem-t small{font-size:12.5px;color:var(--muted);line-height:1.4}
+.sem-v{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-family:var(--f-mono);font-size:13.5px;white-space:nowrap;text-align:right}
+.sem-r{font-family:inherit;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px}
+.sem-verde .sem-r{color:var(--ok);background:var(--ok-bg)}
+.sem-amarelo .sem-r{color:var(--warn);background:var(--warn-bg)}
+.sem-vermelho .sem-r{color:var(--danger);background:var(--danger-bg)}
+@media (max-width:560px){.sem-l{grid-template-columns:auto minmax(0,1fr);row-gap:6px}.sem-v{grid-column:2;flex-direction:row;align-items:center;gap:8px}}
+/* ocupação das cadeiras (Lojas → Marcações) */
+.bk-modo{margin-bottom:10px;align-self:flex-start;width:max-content;max-width:100%}
+.bk-ocup-res{margin:10px 0 4px;font-size:13.5px;line-height:1.45}
+.bk-ocup-res b{font-family:var(--f-mono);font-size:16px}
+.bk-cfg{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.bk-cfg summary{cursor:pointer;padding:10px 12px;font-size:13px;font-weight:600}
+.bk-cfg[open] summary{border-bottom:1px solid var(--line)}
+.bk-cfg-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 14px;padding:12px}
+.bk-cfg-g label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;min-width:0}
+.bk-cfg-g label>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.bk-cfg-g .inp.mini{width:64px;flex:none}
+.bk-dur{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.bk-cfg .bk-nota{padding:0 12px 12px}

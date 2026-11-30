@@ -76,18 +76,48 @@ export function criarEstatBar(ctx) {
   }
   const delta = (v) => (v == null ? '<span class="muted">—</span>' : '<span class="' + (v >= 0 ? "bk-sobe" : "bk-desce") + '">' + (v >= 0 ? "+" : "−") + pct(Math.abs(v), 0) + "</span>");
 
+  // ocupação das cadeiras: marcações por hora ÷ (cadeiras × marcações que cabem numa hora). As cadeiras e a duração média são da direção.
+  const ocup = () => { try { const o = JSON.parse(S.config?.bar_ocupacao || "{}"); return { duracao: +o.duracao > 0 ? +o.duracao : 30, postos: o.postos || {} }; } catch { return { duracao: 30, postos: {} }; } };
+  const lojasHoras = () => [...new Set(E.horas.map((h) => h.loja))].filter(Boolean).sort((a, b) => a.localeCompare(b, "pt"));
+  function capacidade() {
+    const o = ocup(), sel = E.loja ? [E.loja] : lojasHoras(), falta = sel.filter((l) => !(+o.postos[l] > 0));
+    const cadeiras = sel.reduce((t, l) => t + (+o.postos[l] || 0), 0);
+    return { falta, cadeiras, porHora: (cadeiras * 60) / o.duracao, duracao: o.duracao };
+  }
+  function blocoCfg(cap) {
+    const o = ocup();
+    return '<details class="bk-cfg"' + (cap.falta.length ? " open" : "") + "><summary>Cadeiras por loja e duração média</summary><div class=\"bk-cfg-g\">" +
+      lojasHoras().map((l, i) => '<label for="bk-post-' + i + '"><span>' + esc(l) + '</span><input id="bk-post-' + i + '" class="inp mini n" type="number" min="1" max="20" step="1" inputmode="numeric" data-bk-postos="' + esc(l) + '" value="' + (+o.postos[l] || "") + '" placeholder="—"></label>').join("") +
+      '<label for="bk-dur"><span>Duração média de um serviço</span><span class="bk-dur"><input id="bk-dur" class="inp mini n" type="number" min="10" max="120" step="5" inputmode="numeric" value="' + o.duracao + '"> min</span></label></div>' +
+      '<p class="muted bk-nota">Só a direção altera. Conta-se cada marcação na hora em que começa.</p></details>';
+  }
   function mapaHoras() {
     const l = E.horas.filter((h) => !E.loja || h.loja === E.loja), m = new Map();
     l.forEach((h) => m.set(h.dow + "|" + h.hora, (m.get(h.dow + "|" + h.hora) || 0) + h.n));
     if (!m.size) return '<p class="muted">Sem marcações nas últimas 12 semanas.</p>';
+    const cap = capacidade(), oc = E.modo === "ocupacao", pode = oc && !cap.falta.length && cap.porHora > 0;
+    let s = '<div class="seg bk-modo" role="group" aria-label="Mostrar"><button data-acao="bk-modo" data-v="marcacoes" aria-pressed="' + !oc + '">Marcações</button><button data-acao="bk-modo" data-v="ocupacao" aria-pressed="' + oc + '">Ocupação</button></div>';
+    if (oc && !pode) return s + '<p class="muted bk-nota">Para ver a ocupação, diz quantas cadeiras tem ' + (E.loja ? "esta loja" : "cada loja") + ".</p>" + blocoCfg(cap);
     const hs = [...m.keys()].map((k) => +k.split("|")[1]), h0 = Math.min(...hs), h1 = Math.max(...hs), max = Math.max(...m.values());
-    let s = '<div class="tabela-scroll"><table class="bk-mapa"><thead><tr><th></th>' + Array.from({ length: h1 - h0 + 1 }, (_, i) => "<th>" + (h0 + i) + "h</th>").join("") + "</tr></thead><tbody>";
+    const taxa = (n) => (n / 12 / cap.porHora) * 100;
+    s += '<div class="tabela-scroll"><table class="bk-mapa"><thead><tr><th></th>' + Array.from({ length: h1 - h0 + 1 }, (_, i) => "<th>" + (h0 + i) + "h</th>").join("") + "</tr></thead><tbody>";
     for (let d = 0; d < 7; d++) {
       s += "<tr><th>" + DIAS[d] + "</th>";
-      for (let h = h0; h <= h1; h++) { const n = m.get(d + "|" + h) || 0; const al = n ? 0.12 + 0.88 * n / max : 0; s += '<td style="--a:' + al.toFixed(2) + (al > 0.55 ? ";color:var(--surface)" : "") + '" title="' + DIAS[d] + " " + h + "h: " + n + ' marcações em 12 semanas">' + (n ? Math.round(n / 12) : "") + "</td>"; }
+      for (let h = h0; h <= h1; h++) {
+        const n = m.get(d + "|" + h) || 0, t = pode ? taxa(n) : 0;
+        const al = n ? (pode ? 0.1 + 0.9 * Math.min(1, t / 100) : 0.12 + 0.88 * n / max) : 0;
+        const tit = DIAS[d] + " " + h + "h: " + (pode ? Math.round(t) + "% de ocupação (" + (n / 12).toLocaleString("pt-PT", { maximumFractionDigits: 1 }) + " marcações por semana)" : n + " marcações em 12 semanas");
+        s += '<td style="--a:' + al.toFixed(2) + (al > 0.55 ? ";color:var(--surface)" : "") + '" title="' + tit + '">' + (n ? (pode ? Math.min(999, Math.round(t)) : Math.round(n / 12)) : "") + "</td>";
+      }
       s += "</tr>";
     }
-    return s + '</tbody></table></div><p class="muted bk-nota">Média de marcações por semana em cada hora, nas últimas 12 semanas. Mais escuro = mais movimento.</p>';
+    s += "</tbody></table></div>";
+    if (!pode) return s + '<p class="muted bk-nota">Média de marcações por semana em cada hora, nas últimas 12 semanas. Mais escuro = mais movimento.</p>';
+    const abertas = [...m.values()].filter((n) => n > 0), media = abertas.reduce((t, n) => t + taxa(n), 0) / abertas.length;
+    const cheias = abertas.filter((n) => taxa(n) >= 85).length;
+    return s + '<p class="bk-ocup-res"><b>' + Math.round(media) + "%</b> de ocupação média nas horas com marcações · " + cap.cadeiras + (cap.cadeiras === 1 ? " cadeira" : " cadeiras") + " · " + cap.duracao + " min por serviço" +
+      (cheias ? " · " + cheias + (cheias === 1 ? " hora quase cheia" : " horas quase cheias") + " (85% ou mais)" : "") + "</p>" +
+      '<p class="muted bk-nota">Percentagem das cadeiras ocupadas em cada hora, em média nas últimas 12 semanas. Só conta o que foi marcado no Booknetic.</p>' + blocoCfg(cap);
   }
 
   /* ---------- vista ---------- */
@@ -139,6 +169,7 @@ export function criarEstatBar(ctx) {
   }
 
   function clique(acao, el) {
+    if (acao === "bk-modo") { E.modo = el.dataset.v; render(); return true; }
     if (acao === "bk-loja") { E.loja = el.dataset.v; render(); window.scrollTo({ top: 0, behavior: "smooth" }); return true; }
     return false;
   }
@@ -146,6 +177,15 @@ export function criarEstatBar(ctx) {
     const t = e.target;
     if (t.id === "bk-loja") { E.loja = t.value; render(); return true; }
     if (t.id === "bk-mes") { E.mes = t.value; render(); return true; }
+    if (t.dataset?.bkPostos != null || t.id === "bk-dur") {
+      const o = ocup(), v = Math.round(+t.value || 0);
+      if (t.id === "bk-dur") { if (v < 10 || v > 120) { toast("A duração tem de estar entre 10 e 120 minutos.", true); setTimeout(render); return true; } o.duracao = v; }
+      else if (v > 0 && v <= 20) o.postos[t.dataset.bkPostos] = v; else delete o.postos[t.dataset.bkPostos];
+      const antes = S.config?.bar_ocupacao, txt = JSON.stringify(o);
+      S.config = { ...(S.config || {}), bar_ocupacao: txt }; setTimeout(render); // fora do «change»: o blur do campo pode disparar outro
+      api.definirConfig("bar_ocupacao", txt).then(() => toast("Guardado")).catch((e2) => { S.config.bar_ocupacao = antes; render(); falha(e2); });
+      return true;
+    }
     if (t.id === "bk-fich") { const f = t.files?.[0]; t.value = ""; if (f) importar(f); return true; }
     return false;
   }

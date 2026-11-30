@@ -375,6 +375,21 @@ Automática para as contas do departamento Barbearias (nunca para a direção). 
 - **Etiqueta de teste**: no fundo de Logística → Encomendas, «Enviar etiqueta de teste» (de qualquer aparelho) ou «Imprimir etiqueta de teste» (na própria estação). Corre `supabase/37-impressao-teste.sql`. A estação atualiza-se sozinha quando sai uma versão nova da Central.
 - Só entram na fila envios criados enquanto há uma estação ligada (visto nos últimos 3 minutos). Pedidos com mais de 2 horas são ignorados, para não sair uma pilha de etiquetas antigas.
 
+### 3z-j. Avaliação das empresas (só a direção)
+1. Corre `supabase/38-avaliacao-chamadas.sql` (cria as empresas: uma barbearia por loja, TwentySix, 26 Academy e 26 Tech).
+2. Direção → **Avaliação**: para cada empresa, os números dos últimos 12 meses. Quando o Financeiro tem os Resultados, o botão **Preencher com estes números** traz vendas e gastos (com a parte dos custos gerais pela regra do Financeiro). Para a TwentySix e a 26 Tech aparece também o total do SAF-T.
+3. A direção escolhe o **múltiplo**. Valor da empresa = resultado antes de amortizações (EBITDA) × múltiplo; valor das quotas = valor da empresa − dívida + dinheiro disponível. A tabela mostra o valor com 2× a 6×.
+4. **Simular a entrada de alguém**: comprar parte de uma quota (cessão, com desconto até oferecer) ou pôr dinheiro novo (aumento de capital). Mostra quanto paga, quanto recebe por ano e em quantos anos recupera.
+- IRC estimado com as taxas de 2026 para PME (15% até 50 000 € e 19% acima). É uma estimativa para decidir: o negócio real passa pelo contabilista e por um advogado.
+
+### 3z-k. Assistente de chamadas (Comercial)
+1. Publica a função `supabase/functions/chamada-assistente` (usa a `ANTHROPIC_API_KEY`; «Verify JWT» ligado). Opcional: `CHAMADA_MODELO_RAPIDO` (por omissão `claude-haiku-5-5`) para as sugestões em direto.
+2. Na ficha do cliente → **Assistente de chamada**. Antes de ligar: objetivo, primeira frase e perguntas.
+3. Durante: o telemóvel em alta-voz ao lado do computador (Chrome ou Edge). O comercial avisa o cliente e carrega em **Começar a ouvir**; a cada poucos segundos aparece o que dizer a seguir.
+4. No fim: resumo, objeções, o que correu bem, o que faltou e o próximo passo. **Guardar no CRM** regista a chamada, um contacto e, se quiseres, a tarefa de seguimento.
+- O áudio não é gravado e a transcrição não é guardada (só o resumo). A transcrição em direto é feita pelo serviço de voz do navegador. O cliente tem de ser avisado no início da chamada; a equipa também tem de saber como a ferramenta funciona.
+- Sem computador por perto: **Só escrever notas** (ou ditar com o teclado do telemóvel) e pedir o resumo no fim.
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

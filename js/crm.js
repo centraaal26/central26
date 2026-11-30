@@ -606,6 +606,7 @@ export function criarCrm(ctx) {
     h += cont.length ? '<div class="feed">' + cont.map((x) => '<div class="feed-item">' + av(x.autor_id) + '<span class="txt"><b>' + esc(TIPOS_CONTACTO[x.tipo] || x.tipo) + "</b> · " + esc(nomeDe(x.autor_id) || "Alguém") +
       (x.texto ? "<br>" + esc(x.texto) : "") + (x.proximo_passo ? '<br><span class="muted">Próximo passo: ' + esc(x.proximo_passo) + (x.data_proximo ? " · " + esc(rotData(x.data_proximo)) : "") + "</span>" : "") + '</span><span class="q">' + haQuanto(x.criado_em) + "</span></div>").join("") + "</div>" : '<p class="muted" style="margin:0">Ainda sem contactos registados.</p>';
     h += "</section>";
+    if (ctx.chamadas && c.tipo !== "interno") h += ctx.chamadas.seccao(c);
     if (ctx.abordar && c.tipo !== "interno") h += ctx.abordar.seccao(c);
     if (s) {
       const prefs = [...s.produtos.entries()].sort((a, b) => b[1].qtd - a[1].qtd).slice(0, 8);

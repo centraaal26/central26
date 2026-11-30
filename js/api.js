@@ -458,6 +458,24 @@ export function criarApi() {
       },
     },
     // Leitura de caixa das barbearias e «Os meus números» (script 35 e função «leitura-caixa»)
+    // Avaliação das empresas (só a direção, script 38)
+    aval: {
+      async carregar() { return ok(await sb.from("aval_empresas").select("*").order("ordem").order("nome")); },
+      async guardar(id, campos) { return ok(await sb.from("aval_empresas").update(campos).eq("id", id).select().single()); },
+      async criar(nome, tipo) { return ok(await sb.from("aval_empresas").insert({ nome, tipo, ordem: 50 }).select().single()); },
+      async apagar(id) { ok(await sb.from("aval_empresas").delete().eq("id", id)); },
+      async vendasSaft() { const { data, error } = await sb.rpc("aval_vendas_saft"); return error ? null : data; },
+    },
+    // Assistente de chamadas do Comercial (script 38 e função chamada-assistente)
+    chamadas: {
+      async preparar(cliente) { return invocar("chamada-assistente", { acao: "preparar", cliente_id: cliente }); },
+      async sugerir(cliente, texto, anteriores) { return invocar("chamada-assistente", { acao: "sugerir", cliente_id: cliente, texto, anteriores }); },
+      async resumir(cliente, texto, notas) { return invocar("chamada-assistente", { acao: "resumir", cliente_id: cliente, texto, notas }); },
+      async listar(cliente) { return ok(await sb.from("crm_chamadas").select("*").eq("cliente_id", cliente).order("criado_em", { ascending: false }).limit(20)); },
+      async guardar(c) { return ok(await sb.from("crm_chamadas").insert(c).select().single()); },
+      async ligarTarefa(id, tarefa) { ok(await sb.from("crm_chamadas").update({ tarefa_id: tarefa }).eq("id", id)); },
+      async apagar(id) { ok(await sb.from("crm_chamadas").delete().eq("id", id)); },
+    },
     caixa: {
       async carregar(loja) {
         const [l, a] = await Promise.all([

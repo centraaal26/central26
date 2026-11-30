@@ -133,6 +133,41 @@ export function criarDemo() {
       async reclamar() { const j = ganchos.impTeste || null; ganchos.impTeste = null; return j; }, async concluir() {},
       subscrever() { return () => {}; },
     },
+    // Avaliação (exemplo): números fictícios para mostrar o simulador
+    aval: (() => {
+      const e = (nome, tipo, ordem, f) => ({ id: uid(), nome, tipo, ordem, loja_id: null, notas: "", atualizado_em: agora(), ...f });
+      const w = [e("TwentySix", "produtos", 1, { faturacao: 120000, custos_pessoal: 30000, custos_espaco: 9000, custos_mercadoria: 38000, custos_outros: 12000, amortizacoes: 4000, divida: 15000, caixa: 22000, multiplo: 4 }),
+        e("26 Academy", "academia", 2, {}), e("26 Tech", "tech", 3, {}),
+        e("Barbearia Madalena (exemplo)", "barbearia", 10, { faturacao: 180000, custos_pessoal: 95000, custos_espaco: 18000, custos_mercadoria: 9000, custos_outros: 11000, amortizacoes: 6000, divida: 20000, caixa: 8000, multiplo: 3 }),
+        e("Barbearia Porto (exemplo)", "barbearia", 11, {})];
+      return {
+        async carregar() { return structuredClone(w); },
+        async guardar(id, c) { const x = w.find((y) => y.id === id); Object.assign(x, c, { atualizado_em: agora() }); return structuredClone(x); },
+        async criar(nome, tipo) { const x = e(nome, tipo, 50, {}); w.push(x); return structuredClone(x); },
+        async apagar(id) { const i = w.findIndex((y) => y.id === id); if (i >= 0) w.splice(i, 1); },
+        async vendasSaft() { return { de: "2026-01-01", ate: "2026-09-30", produtos: 98000, tech: 22786.24 }; },
+      };
+    })(),
+    // Assistente de chamadas (exemplo): respostas fixas, sem IA
+    chamadas: (() => {
+      const w = [];
+      const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+      const SUG = [
+        { dizer: "Como têm corrido as vendas da Clay na vossa montra este mês?", porque: "Abre a conversa pelo produto que ele já compra.", sinal: "nenhum", nota: "Última compra há 52 dias." },
+        { dizer: "Percebo. Se levar 12 unidades entre Clay, Mist e Spark, fica no preço PRO e ganha mais margem em cada venda.", porque: "Objeção de preço: mostrar a margem dele.", sinal: "objecao_preco", nota: "Clay: 9,97 € ao profissional, PVP recomendado 15,84 € sem IVA." },
+        { dizer: "Quer que lhe prepare já a proforma para receber esta semana?", porque: "Mostrou interesse: fechar com um passo concreto.", sinal: "pronto_a_comprar", nota: "" },
+      ];
+      let k = 0;
+      return {
+        async preparar() { await espera(600); return { ok: true, preparacao: { objetivo: "Conseguir a reposição de pomadas antes do Natal.", abertura: "Olá, fala o Rui da TwentySix. Tem dois minutos? Liguei porque já passaram umas semanas desde a última encomenda.", perguntas: ["Que produtos estão a sair mais na montra?", "Os clientes têm perguntado por alguma coisa que não tenham?", "Como está o stock de Clay e Mist?"], atencao: "Exemplo: no modo de demonstração as respostas são fixas." } }; },
+        async sugerir() { await espera(500); return { ok: true, sugestao: SUG[k++ % SUG.length] }; },
+        async resumir(c, texto, notas) { await espera(800); return { ok: true, resumo: { resumo: "Exemplo de resumo: o cliente tem pouco stock de Clay e achou o preço alto. Ficou interessado no patamar PRO com 12 unidades.", interesse: "alto", resultado: "proposta", produtos: ["Clay", "Mist", "Spark"], objecoes: ["Preço"], correu_bem: ["Abriu pela montra do cliente", "Mostrou a margem"], faltou: ["Perguntar pelo Dust"], proximo_passo: "Enviar proforma com 12 unidades no patamar PRO", data_proximo: ymd(new Date(Date.now() + 2 * 864e5)) } }; },
+        async listar(cliente) { return structuredClone(w.filter((x) => x.cliente_id === cliente)); },
+        async guardar(c) { const x = { id: uid(), criado_em: agora(), autor_id: euId, ...c }; w.unshift(x); return structuredClone(x); },
+        async ligarTarefa(id, t) { const x = w.find((y) => y.id === id); if (x) x.tarefa_id = t; },
+        async apagar(id) { const i = w.findIndex((y) => y.id === id); if (i >= 0) w.splice(i, 1); },
+      };
+    })(),
     // Leitura de caixa (exemplo): sem IA, a «leitura» devolve sempre o mesmo exemplo
     caixa: (() => {
       const dia = (n) => ymd(new Date(Date.now() - n * 864e5));

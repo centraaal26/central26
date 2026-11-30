@@ -510,5 +510,15 @@ export function criarFinanceiro(ctx) {
     return false;
   }
   function reiniciar() { Object.assign(F, { estado: "por-carregar", meses: [], linhas: [], faturacao: [], rubricas: {}, imput: {}, importacao: null, tab: "resumo", mesSel: null, extra: false, barbeiros: [], responsaveis: [], pessoal: [], ajustes: [], config: null, vendas: [], receitaAcad: null, caixa: null, prazos: [], sim: null, resAno: null, resMes: "" }); }
-  return { vista, clique, escrever, mudar, reiniciar, carregar };
+  // Resultados dos últimos 12 meses com dados, por área e por loja (para a Avaliação das empresas)
+  async function resumo12() {
+    if (F.estado !== "pronto") await carregar();
+    if (F.estado !== "pronto") return null;
+    const meses = [...new Set(mesesCom())].sort().slice(-12);
+    if (!meses.length) return null;
+    const r = RES.calcular(meses);
+    return { de: meses[0], ate: meses[meses.length - 1], n: meses.length, areas: r.areas, lojas: Object.fromEntries(r.lojas) };
+  }
+
+  return { vista, clique, escrever, mudar, reiniciar, carregar, resumo12 };
 }

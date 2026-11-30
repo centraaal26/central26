@@ -398,21 +398,40 @@ export function criarLogistica(ctx) {
     } catch { /* tenta outra vez na próxima ronda */ }
     IMP.ocupado = false;
   }
-  // Etiqueta de teste (10 × 15 cm), impressa como uma etiqueta real
-  function imprimirTeste(job) {
+  // Etiqueta de teste (10 × 15 cm) em PDF, impressa pelo mesmo caminho das etiquetas da Nacex
+  function pdfTeste(job) {
     const h = new Date(job.pedido_em || Date.now()).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
-    document.getElementById("nx-impressao")?.remove();
-    const f = document.createElement("iframe");
-    f.id = "nx-impressao"; f.title = "Etiqueta de teste"; f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
-    f.srcdoc = '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><style>@page{size:100mm 150mm;margin:0}html,body{margin:0}' +
-      'div{box-sizing:border-box;width:100mm;height:150mm;padding:9mm;font-family:Arial,sans-serif;border:2mm solid #000;display:flex;flex-direction:column;gap:5mm}' +
-      'h1{font-size:10mm;margin:0;letter-spacing:.3mm;white-space:nowrap}h2{font-size:7mm;margin:0}p{font-size:4.6mm;line-height:1.35;margin:0}</style></head><body><div>' +
-      "<h1>CENTRAL 26</h1><h2>Etiqueta de teste</h2><p>Pedida por " + esc(job.por || "—") + " às " + h + ".</p>" +
-      "<p>Se esta etiqueta saiu sozinha, a impressão automática das etiquetas da Nacex está a funcionar.</p><p>Pode deitar fora.</p></div></body></html>";
-    f.onload = () => setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { /* sem impressão */ } }, 300);
-    document.body.appendChild(f);
-    setTimeout(() => f.remove(), 120000);
+    const d = new Date(job.pedido_em || Date.now()).toLocaleDateString("pt-PT");
+    // só caracteres latinos (WinAnsi); o resto passa a «?»
+    const lat = (t) => String(t).replace(/[^\x20-\x7e\xa0-\xff]/g, "?").replace(/([\\()])/g, "\\$1");
+    const txt = (f, t, x, y, linha) => "BT /" + f + " " + t + " Tf " + x + " " + y + " Td (" + lat(linha) + ") Tj ET\n";
+    let c = "0 g 0 G 6 w 3 3 277.46 419.2 re S\n";
+    c += txt("F1", 30, 22, 372, "CENTRAL 26");
+    c += txt("F1", 18, 22, 336, "Etiqueta de teste");
+    c += txt("F2", 12, 22, 300, "Pedida por " + String(job.por || "-").slice(0, 28));
+    c += txt("F2", 12, 22, 283, "em " + d + " \u00e0s " + h + ".");
+    c += txt("F2", 12, 22, 250, "Se esta etiqueta saiu sozinha e se");
+    c += txt("F2", 12, 22, 234, "l\u00ea bem, a impress\u00e3o autom\u00e1tica das");
+    c += txt("F2", 12, 22, 218, "etiquetas da Nacex est\u00e1 a funcionar.");
+    c += "22 120 239.46 60 re f\n";
+    c += txt("F2", 11, 22, 100, "O ret\u00e2ngulo acima deve sair bem preto.");
+    c += txt("F2", 11, 22, 60, "Pode deitar fora.");
+    const obj = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 283.46 425.2] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+      "<< /Length " + c.length + " >>\nstream\n" + c + "endstream",
+    ];
+    let pdf = "%PDF-1.4\n"; const pos = [];
+    obj.forEach((o, k) => { pos.push(pdf.length); pdf += (k + 1) + " 0 obj\n" + o + "\nendobj\n"; });
+    const xref = pdf.length;
+    pdf += "xref\n0 " + (obj.length + 1) + "\n0000000000 65535 f \n" + pos.map((p) => String(p).padStart(10, "0") + " 00000 n \n").join("");
+    pdf += "trailer\n<< /Size " + (obj.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+    return btoa(pdf);
   }
+  function imprimirTeste(job) { imprimirPdf(pdfTeste(job), "Etiqueta-teste.pdf", true); }
   function blocoEstacao() {
     if (!api.impressao || !(podeTratar() || eGestor(S.eu))) return "";
     if (telemovel()) return G.imp.remota ? '<section class="imp-est"><div class="imp-txt"><b>As etiquetas saem no computador «' + esc(G.imp.remota) + '»</b><span>Cada envio criado na Nacex é impresso lá sozinho.</span></div><button class="btn sec" data-acao="imp-teste">Enviar etiqueta de teste</button></section>' : "";

@@ -69,6 +69,35 @@ Deno.serve(async (req) => {
       }
       return json({ ok: true, res });
     }
+    // barbeiros (staff) do Booknetic, com a loja de cada um: para criar e ligar as contas na Central (só a direção)
+    if (acao === "barbeiros") {
+      const { data: gestor } = await sb.rpc("e_gestor");
+      if (!gestor) return json({ erro: "Só a direção." }, 403);
+      const todos = async (caminho: string) => {
+        const out: any[] = [];
+        for (let skip = 0; skip < 2000;) {
+          const r = await bk(caminho, { limit: "100", skip: String(skip) });
+          if (r.estado !== 200) throw new Error("O Booknetic respondeu " + r.estado + " em " + caminho + ".");
+          const d = (r.corpo as any)?.data?.data || [];
+          out.push(...d);
+          const total = +((r.corpo as any)?.data?.meta?.total || 0);
+          if (!d.length || out.length >= total) break;
+          skip += d.length;
+        }
+        return out;
+      };
+      const [staffs, locais] = await Promise.all([todos("staffs"), todos("locations")]);
+      const nomeLocal = new Map(locais.map((l: any) => [String(l.id), String(l.name || "")]));
+      return json({
+        ok: true,
+        lojas: locais.map((l: any) => ({ id: l.id, nome: l.name, ativo: !!+l.isActive })),
+        barbeiros: staffs.map((s: any) => ({
+          id: s.id, nome: String(s.name || "").trim(), email: String(s.email || "").trim().toLowerCase(), telefone: String(s.phoneNumber || "").trim(),
+          ativo: !!s.isActive && s.isActive !== "0", profissao: s.profession || "",
+          lojas: (s.locations || []).map((l: any) => nomeLocal.get(String(l?.id ?? l)) || String(l?.name || "")).filter(Boolean),
+        })),
+      });
+    }
     return json({ erro: "Ação desconhecida." }, 400);
   } catch (e) {
     return json({ erro: String((e as Error)?.message || e) }, 500);

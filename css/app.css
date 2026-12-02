@@ -2546,3 +2546,5 @@ body.protegida img{-webkit-user-drag:none}
 .bk-cfg-g .inp.mini{width:64px;flex:none}
 .bk-dur{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
 .bk-cfg .bk-nota{padding:0 12px 12px}
+.sem-cinza .sem-r{color:var(--muted);background:var(--sunken)}
+.sem-cinza .sem-v{color:var(--muted)}

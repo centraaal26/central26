@@ -83,13 +83,13 @@ Deno.serve(async (req) => {
       // detalhe de cada marcação, para saber o cliente (id e telefone)
       const marcacoes = await Promise.all(itens.map(async (x: any) => {
         const d = await bk("appointments/" + x.appointment_id).catch(() => null);
-        const a: any = (d?.corpo as any)?.data?.data || (d?.corpo as any)?.data || {};
+        const a: any = (d?.corpo as any)?.data?.info || (d?.corpo as any)?.data?.data || {};
         const c: any = a.customer || (a.customers && a.customers[0]) || {};
         const clienteId = +(a.customerId || a.customer_id || c.id || c.customerId || 0) || null;
         const nome = String(x.customer || [a.customerFirstName, a.customerLastName].filter(Boolean).join(" ") || [c.firstName, c.lastName].filter(Boolean).join(" ") || "").trim();
         const telefone = String(a.customerPhoneNumber || a.customerPhone || c.phoneNumber || c.phone || "").trim();
         return { marcacao_id: +x.appointment_id, inicio: x.start_time, fim: x.end_time, servico: x.title || x.service_name || "", loja: x.location_name || "",
-          estado: x.status?.title || "", estado_slug: x.status?.slug || "", cliente_id: clienteId, cliente: nome, telefone };
+          estado: x.status?.title || "", estado_slug: x.status?.slug || "", cliente_id: clienteId, cliente: nome, telefone, nota: String(a.note || "").trim() };
       }));
       marcacoes.sort((p, q) => String(p.inicio).localeCompare(String(q.inicio)));
       const ids = marcacoes.map((m) => m.cliente_id).filter(Boolean) as number[];

@@ -55,7 +55,8 @@ export function criarArquivo(ctx) {
         ? '<button class="btn sec" data-acao="arq-parar">Parar a leitura</button><span class="muted">A ler… faltam ' + num(cont.por_ler) + "</span>"
         : '<button class="btn pri" data-acao="arq-ler">Ler ' + num(cont.por_ler) + " documentos com a IA</button>") : "") +
       '<label class="btn sec" for="arq-fich">Importar ficheiro do Bizdocs</label><input id="arq-fich" type="file" accept=".json,application/json" hidden>' +
-      (A.importar ? '<span class="muted">' + esc(A.importar) + "</span>" : "") + "</div>";
+      (A.importar ? '<span class="muted">' + esc(A.importar) + "</span>" : "") + "</div>" +
+      (A.erroLer ? '<div class="aviso erro">A leitura parou: ' + esc(A.erroLer) + "</div>" : "");
     if (!cont.lido) return h + '<p class="muted">Quando os documentos estiverem lidos, aparece aqui o resumo dos custos.</p>';
 
     const anos = [...new Set(custos().map((d) => d.dia.slice(0, 4)).filter(Boolean))].sort().reverse();
@@ -84,7 +85,7 @@ export function criarArquivo(ctx) {
   }
 
   async function lerTodos() {
-    A.lendo = true; A.parar = false; render();
+    A.lendo = true; A.parar = false; A.erroLer = ""; render();
     let falhas = 0;
     while (!A.parar) {
       try {
@@ -94,12 +95,12 @@ export function criarArquivo(ctx) {
         A.docs = await api.arquivo.carregar(); render();
         if (!r.faltam) break;
       } catch (e) {
-        if (++falhas >= 3) { falha(e); break; }
+        if (++falhas >= 3) { A.erroLer = e.message; falha(e); break; }
         await new Promise((z) => setTimeout(z, 5000));
       }
     }
     A.lendo = false; render();
-    if (!A.parar) toast("Leitura concluída");
+    if (!A.parar && !A.erroLer) toast("Leitura concluída");
   }
 
   async function importarFicheiro(f) {

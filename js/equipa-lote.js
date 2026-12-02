@@ -53,6 +53,25 @@ export function criarEquipaLote(ctx) {
     a.linhas = linhas.concat(semEmail);
   }
 
+  // barbeiros ativos do Booknetic (com email e loja): substitui a lista colada
+  async function trazerBooknetic(a) {
+    a.aTrazer = true; renderPainel(true);
+    try {
+      const r = await api.booknetic.barbeiros();
+      a.origem = "booknetic";
+      a.linhas = (r.barbeiros || []).filter((b) => b.ativo).map((b) => {
+        // só se liga sozinho pelo id do Booknetic ou pelo mesmo email; com o mesmo nome e outro email, avisa e não cria (pode ser a mesma pessoa)
+        const ligada = Object.values(S.perfis).find((p) => p.booknetic_staff_id === b.id);
+        const conta = ligada || (b.email && Object.values(S.perfis).find((p) => p.email?.toLowerCase() === b.email));
+        const parecida = !conta ? Object.values(S.perfis).find((p) => mesmoNome(p.nome, b.nome)) : null;
+        return { nome: b.nome, email: b.email, loja: (b.lojas || []).join(", "), bk: b.id, naFolha: false, conta: conta ? conta.nome : "", contaId: conta?.id || null,
+          ligada: !!ligada, parecida: parecida?.nome || "", criar: !conta && !parecida && !!b.email };
+      }).sort((x, y) => x.loja.localeCompare(y.loja, "pt") || x.nome.localeCompare(y.nome, "pt"));
+      if (!a.linhas.length) toast("O Booknetic não devolveu barbeiros ativos.", true);
+    } catch (e) { toast(e.message, true); }
+    a.aTrazer = false; renderPainel(true);
+  }
+
   function painel(a) {
     const mold = (c) => '<div class="veu" data-acao="fechar"></div><aside class="painel largo" role="dialog" aria-label="Criar várias contas" data-marca="twentysix"><div class="p-scroll">' + c + "</div></aside>";
     let c = '<div class="p-topo"><span class="migalha"><i></i>Equipa</span><button class="ib" data-acao="fechar" aria-label="Fechar">' + I.x + '</button></div><h2 style="margin:0">Criar várias contas</h2>';
@@ -68,17 +87,18 @@ export function criarEquipaLote(ctx) {
     }
     const deps = Object.values(S.deps).sort((x, y) => x.ordem - y.ordem);
     const depBarb = deps.find((d) => /barbearia/i.test(d.nome))?.id || "";
-    c += '<p class="muted" style="margin:0">Cola uma lista com nomes e emails, uma pessoa por linha. Serve a lista de utilizadores do WordPress do site de marcações, tal como a copias. A Central cruza-a com os barbeiros da folha da faturação e com quem já tem conta.</p>' +
+    c += '<p class="muted" style="margin:0">Carrega em «Trazer os barbeiros do Booknetic»: a Central lê os barbeiros ativos do site de marcações, com o email e a loja, e mostra quem ainda não tem conta. As contas novas ficam ligadas ao barbeiro no Booknetic, para ele ver o seu dia. Também podes colar uma lista com nomes e emails, uma pessoa por linha.</p>' +
       '<div class="campo"><label for="lote-txt">Lista</label><textarea id="lote-txt" rows="7" placeholder="André Silva	andre@exemplo.pt">' + esc(a.texto) + "</textarea></div>" +
       '<div class="campos-2"><div class="campo"><label for="lote-dep">Departamento</label><select id="lote-dep"><option value="">—</option>' + deps.map((d) => '<option value="' + d.id + '"' + ((a.dep ?? depBarb) === d.id ? " selected" : "") + ">" + esc(d.nome) + "</option>").join("") + "</select>" +
       (depBarb ? "" : '<span class="ajuda">Cria primeiro o departamento Barbearias em Equipa.</span>') + '</div><div class="campo"><label for="lote-cargo">Cargo</label><input id="lote-cargo" value="' + esc(a.cargo ?? "Barbeiro") + '"></div></div>' +
-      '<div class="acts"><button class="btn sec" data-acao="lote-ler">Ler lista</button></div>';
+      '<label class="chk-txt"><input type="checkbox" id="lote-restrito"' + (a.restrito ?? true ? " checked" : "") + "> Acesso limitado (recomendado para barbeiros): só as suas tarefas, as mensagens, o seu dia e os seus números</label>" +
+      '<div class="acts"><button class="btn pri" data-acao="lote-booknetic"' + (a.aTrazer ? " disabled" : "") + ">" + (a.aTrazer ? "A ler o Booknetic…" : "Trazer os barbeiros do Booknetic") + '</button><button class="btn sec" data-acao="lote-ler">Ler a lista colada</button></div>';
     if (a.folha === null) c += '<p class="muted">A ler os barbeiros da folha da faturação…</p>';
     if (a.linhas.length) {
       const n = a.linhas.filter((l) => l.criar).length;
       c += '<div class="tabela-scroll"><table class="crm-tabela lote-tab"><thead><tr><th>Criar</th><th>Nome</th><th>Email</th><th>Situação</th></tr></thead><tbody>' +
         a.linhas.map((l, i) => '<tr><td><input type="checkbox" data-lote-i="' + i + '"' + (l.criar ? " checked" : "") + (l.conta || !l.email ? " disabled" : "") + ' aria-label="Criar conta de ' + esc(l.nome) + '"></td><td><b>' + esc(l.nome) + "</b>" + (l.loja ? "<small>" + esc(l.loja) + "</small>" : "") + "</td><td>" + (l.email ? esc(l.email) : '<span class="at">sem email</span>') + "</td><td>" +
-          (l.conta ? '<span class="muted">Já tem conta (' + esc(l.conta) + ")</span>" : l.semEmail ? '<span class="at">Está na folha da faturação mas não na lista</span>' : l.naFolha ? '<span class="rec r-ativo"><i></i>Está na folha da faturação</span>' : '<span class="muted">Não está na última folha</span>') + "</td></tr>").join("") +
+          (l.parecida ? '<span class="at">Pode ser a conta de ' + esc(l.parecida) + ' (mesmo nome, outro email): marca para criar só se for outra pessoa</span>' : "") + (l.conta ? '<span class="muted">Já tem conta (' + esc(l.conta) + ")" + (l.bk ? (l.ligada ? " · ligada ao Booknetic" : " · vai ser ligada ao Booknetic") : "") + "</span>" : l.bk ? (l.parecida ? "" : '<span class="rec r-ativo"><i></i>Ativo no Booknetic</span>') : l.semEmail ? '<span class="at">Está na folha da faturação mas não na lista</span>' : l.naFolha ? '<span class="rec r-ativo"><i></i>Está na folha da faturação</span>' : '<span class="muted">Não está na última folha</span>') + "</td></tr>").join("") +
         "</tbody></table></div>" +
         '<div class="acts"><button class="btn pri" data-acao="lote-criar"' + (n && !a.aCriar ? "" : " disabled") + ">" + (a.aCriar ? "A criar " + a.feitas + " de " + n + "…" : "Criar " + n + " conta" + (n === 1 ? "" : "s")) + "</button></div>";
     }
@@ -102,10 +122,20 @@ export function criarEquipaLote(ctx) {
 
   async function criarTodos(a) {
     const dep = document.getElementById("lote-dep")?.value || null, cargo = document.getElementById("lote-cargo")?.value.trim() || "";
+    const restrito = !!document.getElementById("lote-restrito")?.checked;
     const lista = a.linhas.filter((l) => l.criar);
+    // contas que já existem: liga-as ao barbeiro do Booknetic (sem mexer em mais nada)
+    for (const l of a.linhas.filter((x) => x.bk && x.contaId && !x.ligada)) {
+      try { await api.perfis.atualizar(l.contaId, { booknetic_staff_id: l.bk }); l.ligada = true; } catch { /* fica por ligar; aparece outra vez da próxima */ }
+    }
     a.aCriar = true; a.feitas = 0; a.resultados = []; renderPainel(true);
     for (const l of lista) {
-      try { const r = await api.empregados("criar", { nome: l.nome, email: l.email, cargo, departamento_id: dep, papel: "colaborador" }); a.resultados.push({ ...l, cargo, password: r.password }); }
+      try {
+        const r = await api.empregados("criar", { nome: l.nome, email: l.email, cargo, departamento_id: dep, papel: "colaborador" });
+        const extra = {}; if (l.bk) extra.booknetic_staff_id = l.bk; if (restrito) extra.restrito = true;
+        if (r?.id && Object.keys(extra).length) await api.perfis.atualizar(r.id, extra).catch(() => {});
+        a.resultados.push({ ...l, cargo, password: r.password });
+      }
       catch (e) { a.resultados.push({ ...l, cargo, erro: /already|registered|existe|duplicate/i.test(e.message) ? "Este email já tem conta" : e.message }); }
       a.feitas++; if (S.aberto === a) renderPainel(true);
     }
@@ -116,6 +146,7 @@ export function criarEquipaLote(ctx) {
     const a = S.aberto?.tipo === "lote" ? S.aberto : null;
     switch (acao) {
       case "lote-abrir": abrirLote(); return true;
+      case "lote-booknetic": if (a && !a.aTrazer) { a.dep = document.getElementById("lote-dep")?.value; a.cargo = document.getElementById("lote-cargo")?.value; a.restrito = !!document.getElementById("lote-restrito")?.checked; trazerBooknetic(a); } return true;
       case "lote-ler": if (a) { a.texto = document.getElementById("lote-txt").value; a.dep = document.getElementById("lote-dep").value; a.cargo = document.getElementById("lote-cargo").value; cruzar(a);
         if (!a.linhas.length) toast("Não encontrei linhas com nome e email.", true); renderPainel(true); } return true;
       case "lote-criar": if (a && !a.aCriar) criarTodos(a); return true;

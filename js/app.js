@@ -628,7 +628,8 @@ function vistaApp() {
   const porLerChat = CHAT.naoLidas();
   side += '<a href="#chat"' + atual("chat") + ">" + I.balao + '<span class="nm">Mensagens</span>' + (porLerChat ? '<span class="ct">' + porLerChat + "</span>" : "") + "</a>";
   if (restrito) {
-    // conta com acesso limitado: só as tarefas, as mensagens e o módulo do departamento
+    // conta com acesso limitado: só as tarefas, as mensagens e o módulo do departamento (barbeiros: os seus números)
+    if (BAR.visivelNumeros()) side += '<a href="#numeros"' + atual("numeros") + ">" + I.grafico + '<span class="nm">Os meus números</span></a>';
     if (podeMarketing(S.eu)) { const n = MK.contagem(); side += '<a href="#marketing"' + (S.rota === "marketing" || S.rota === "publicacao" ? ' aria-current="page"' : "") + ">" + I.megafone + '<span class="nm">Marketing</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
   } else {
     side += '<a href="#assistente"' + atual("assistente") + ">" + I.ia + '<span class="nm">Assistente</span></a>';
@@ -721,7 +722,7 @@ function vistaApp() {
 }
 
 // Conta com acesso limitado: só estas páginas (o resto também está fechado na base de dados)
-const ROTAS_RESTRITO = ["inicio", "minhas", "tarefa", "chat", "marketing", "publicacao", "notificacoes", "definicoes"];
+const ROTAS_RESTRITO = ["inicio", "minhas", "tarefa", "chat", "marketing", "publicacao", "notificacoes", "definicoes", "numeros"];
 
 function esqueleto() {
   let h = '<div class="tabela" style="margin-top:24px">';

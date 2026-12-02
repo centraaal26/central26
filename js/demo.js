@@ -140,6 +140,14 @@ export function criarDemo() {
     },
     async definirConfig() { /* no modo de demonstração fica só em memória (S.config) */ },
     // Avaliação (exemplo): números fictícios para mostrar o simulador
+    booknetic: {
+      async barbeiros() {
+        return { ok: true, lojas: [{ id: 1, nome: "Loja Centro", ativo: true }, { id: 2, nome: "Loja Norte", ativo: true }],
+          barbeiros: [{ id: 101, nome: "Rui Exemplo", email: "barbeiro1@exemplo.pt", ativo: true, lojas: ["Loja Centro"] },
+            { id: 102, nome: "Tiago Exemplo", email: "barbeiro2@exemplo.pt", ativo: true, lojas: ["Loja Norte"] },
+            { id: 103, nome: "Antigo Barbeiro", email: "antigo@exemplo.pt", ativo: false, lojas: ["Loja Norte"] }] };
+      },
+    },
     // Arquivo da contabilidade (exemplo genérico): documentos já lidos, sem IA
     arquivo: (() => {
       const cat = [["rendas", "barbearia", "Imobiliária Exemplo, Lda", 850], ["publicidade", "twentysix", "Plataforma de anúncios", 320], ["publicidade", "barbearia", "Plataforma de anúncios", 280],

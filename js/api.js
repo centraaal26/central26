@@ -311,6 +311,9 @@ export function criarApi() {
       for (const x of r.data) if (meses.includes(x.mes) && !vistos.has(x.barbeiro.toLowerCase())) vistos.set(x.barbeiro.toLowerCase(), x);
       return [...vistos.values()];
     },
+    booknetic: {
+      async barbeiros() { return invocar("booknetic", { acao: "barbeiros" }); },
+    },
     async empregados(acao, dados) {
       const chamada = {
         criar: ["admin_criar_empregado", { p_nome: dados.nome, p_email: dados.email, p_cargo: dados.cargo || "", p_telefone: dados.telefone || "",

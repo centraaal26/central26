@@ -2,6 +2,9 @@
 // Liga a Central ao Booknetic do site da barbearia (REST /wp-json/booknetic/v1, autenticação por palavra-passe de aplicação do WordPress).
 // As credenciais ficam só nos segredos do Supabase: BOOKNETIC_URL, BOOKNETIC_USER, BOOKNETIC_APP_PASSWORD.
 //   explorar → (direção) verifica a ligação e mostra a estrutura das respostas, sem dados de clientes: serve para afinar a integração
+//   dia      → marcações de hoje do barbeiro da conta (a direção escolhe o barbeiro), com as fichas desses clientes
+//   guardar  → grava a ficha e a visita de uma marcação de hoje desse barbeiro (confirmada no Booknetic)
+//   barbeiros→ (direção) barbeiros e lojas, para criar e ligar as contas
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const cors = {
@@ -69,28 +72,73 @@ Deno.serve(async (req) => {
       }
       return json({ ok: true, res });
     }
-    // «O meu dia»: as marcações de hoje do barbeiro (o da conta; a direção pode escolher outro), com a ficha de cada cliente
-    if (acao === "dia") {
+    // «O meu dia» e «guardar»: o barbeiro da conta (a direção pode escolher outro) e as suas marcações de hoje no Booknetic
+    const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
+    const quemDia = async () => {
       const { data: eu } = await admin.from("perfis").select("id, ativo, papel, departamento_id, booknetic_staff_id").eq("id", sessao.user.id).maybeSingle();
-      if (!eu?.ativo) return json({ erro: "A tua conta está desativada." }, 403);
+      if (!eu?.ativo) return { erro: json({ erro: "A tua conta está desativada." }, 403) };
       const gestorDia = ["ceo", "admin"].includes(eu.papel);
-      const staff = gestorDia && corpo.staff_id ? +corpo.staff_id : eu.booknetic_staff_id;
-      if (!staff) return json({ erro: gestorDia ? "Escolhe um barbeiro." : "A tua conta ainda não está ligada ao Booknetic. Pede à direção para a ligar." }, 400);
-      const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
+      const staff = gestorDia && corpo.staff_id ? +corpo.staff_id : +eu.booknetic_staff_id || 0;
+      if (!staff) return { erro: json({ erro: gestorDia ? "Escolhe um barbeiro." : "A tua conta ainda não está ligada ao Booknetic. Pede à direção para a ligar." }, 400) };
+      return { eu, staff };
+    };
+    const marcacoesDeHoje = async (staff: number) => {
       const cal = await bk("calendar", { start: hoje + "T00:00:00", end: hoje + "T23:59:59" });
-      if (cal.estado !== 200) return json({ erro: "O Booknetic não respondeu (" + cal.estado + ")." }, 502);
-      const itens = (((cal.corpo as any)?.data?.data) || []).filter((x: any) => +x.staff_id === staff);
-      // detalhe de cada marcação, para saber o cliente (id e telefone)
-      const marcacoes = await Promise.all(itens.map(async (x: any) => {
-        const d = await bk("appointments/" + x.appointment_id).catch(() => null);
-        const a: any = (d?.corpo as any)?.data?.info || (d?.corpo as any)?.data?.data || {};
-        const c: any = a.customer || (a.customers && a.customers[0]) || {};
-        const clienteId = +(a.customerId || a.customer_id || c.id || c.customerId || 0) || null;
-        const nome = String(x.customer || [a.customerFirstName, a.customerLastName].filter(Boolean).join(" ") || [c.firstName, c.lastName].filter(Boolean).join(" ") || "").trim();
-        const telefone = String(a.customerPhoneNumber || a.customerPhone || c.phoneNumber || c.phone || "").trim();
-        return { marcacao_id: +x.appointment_id, inicio: x.start_time, fim: x.end_time, servico: x.title || x.service_name || "", loja: x.location_name || "",
-          estado: x.status?.title || "", estado_slug: x.status?.slug || "", cliente_id: clienteId, cliente: nome, telefone, nota: String(a.note || "").trim() };
-      }));
+      if (cal.estado !== 200) throw new Error("O Booknetic não respondeu (" + cal.estado + ").");
+      return (((cal.corpo as any)?.data?.data) || []).filter((x: any) => +x.staff_id === staff);
+    };
+    // detalhe de uma marcação, para saber o cliente (id e telefone)
+    const detalhe = async (x: any) => {
+      const d = await bk("appointments/" + x.appointment_id).catch(() => null);
+      const a: any = (d?.corpo as any)?.data?.info || (d?.corpo as any)?.data?.data || {};
+      const c: any = a.customer || (a.customers && a.customers[0]) || {};
+      const clienteId = +(a.customerId || a.customer_id || c.id || c.customerId || 0) || null;
+      const nome = String(x.customer || [a.customerFirstName, a.customerLastName].filter(Boolean).join(" ") || [c.firstName, c.lastName].filter(Boolean).join(" ") || "").trim();
+      const telefone = String(a.customerPhoneNumber || a.customerPhone || c.phoneNumber || c.phone || "").trim();
+      return { marcacao_id: +x.appointment_id, inicio: x.start_time, fim: x.end_time, servico: x.title || x.service_name || "", loja: x.location_name || "",
+        estado: x.status?.title || "", estado_slug: x.status?.slug || "", cliente_id: clienteId, cliente: nome, telefone, nota: String(a.note || "").trim() };
+    };
+
+    // Gravar a ficha do cliente e a visita: só para uma marcação de hoje do próprio barbeiro, confirmada no Booknetic.
+    // O cliente, a marcação, o barbeiro e o dia vêm do Booknetic e da sessão, nunca do pedido.
+    if (acao === "guardar") {
+      const q = await quemDia(); if (q.erro) return q.erro;
+      const id = +corpo.marcacao_id || 0;
+      const x = (await marcacoesDeHoje(q.staff)).find((m: any) => +m.appointment_id === id);
+      if (!x) return json({ erro: "Esta marcação não está no teu dia de hoje." }, 403);
+      const m = await detalhe(x);
+      const txt = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+      let ficha = null;
+      if (m.cliente_id) {
+        const { data: f } = await admin.from("bk_fichas").select("*").eq("cliente_id", m.cliente_id).maybeSingle();
+        const novoConsent = !f?.consentimento_em && corpo.consentimento === true;
+        const consentEm = f?.consentimento_em || (novoConsent ? new Date().toISOString() : null);
+        const sens = corpo.sensiveis === undefined ? (f?.sensiveis || "") : txt(corpo.sensiveis, 1000);
+        if (sens && !consentEm) return json({ erro: "Para guardar dados de saúde, marca primeiro o consentimento do cliente." }, 400);
+        const r = await admin.from("bk_fichas").upsert({
+          cliente_id: m.cliente_id, nome: m.cliente || f?.nome || null, telefone: m.telefone || f?.telefone || null,
+          notas: corpo.notas === undefined || corpo.notas === null ? (f?.notas || "") : txt(corpo.notas, 2000), sensiveis: consentEm ? sens : "",
+          consentimento_em: consentEm, consentimento_por: f?.consentimento_por || (novoConsent ? q.eu.id : null),
+          ultima_visita: hoje, atualizado_por: q.eu.id,
+        }, { onConflict: "cliente_id" }).select().single();
+        if (r.error) throw new Error(r.error.message);
+        ficha = r.data;
+      }
+      const prod = corpo.produto === true;
+      const v = await admin.from("bk_visitas").upsert({
+        marcacao_id: m.marcacao_id, cliente_id: m.cliente_id, staff_id: q.staff, perfil_id: q.eu.id, dia: hoje, servico: m.servico, loja: m.loja,
+        observacao: txt(corpo.observacao, 1000), produto: prod, produto_desc: prod ? txt(corpo.produto_desc, 300) : "",
+      }, { onConflict: "marcacao_id" }).select().single();
+      if (v.error) throw new Error(v.error.message);
+      return json({ ok: true, ficha, visita: v.data });
+    }
+
+    if (acao === "dia") {
+      const q = await quemDia(); if (q.erro) return q.erro;
+      const staff = q.staff;
+      const itens = await marcacoesDeHoje(staff).catch((e) => e as Error);
+      if (itens instanceof Error) return json({ erro: itens.message }, 502);
+      const marcacoes = await Promise.all(itens.map(detalhe));
       marcacoes.sort((p, q) => String(p.inicio).localeCompare(String(q.inicio)));
       const ids = marcacoes.map((m) => m.cliente_id).filter(Boolean) as number[];
       const [{ data: fichas }, { data: visitas }, { data: hist }] = await Promise.all([

@@ -81,15 +81,12 @@ export function criarDia(ctx) {
     const notas = g("dia-notas-" + id)?.value.trim() ?? null, cons = !!g("dia-cons-" + id)?.checked, sens = g("dia-sens-" + id)?.value.trim() || "";
     try {
       const f = m.cliente_id ? ficha(m.cliente_id) : null;
-      if (m.cliente_id) {
-        const consent = f?.consentimento_em || (cons ? new Date().toISOString() : null);
-        if (sens && !consent) { toast("Para guardar dados de saúde, marca primeiro o consentimento do cliente.", true); return; }
-        const nova = await api.fichas.guardarFicha({ cliente_id: m.cliente_id, nome: m.cliente, telefone: m.telefone || null, notas: notas ?? f?.notas ?? "", sensiveis: consent ? sens : "",
-          consentimento_em: consent, consentimento_por: f?.consentimento_por || (cons ? S.eu.id : null), ultima_visita: D.dados.dia });
-        D.dados.fichas = D.dados.fichas.filter((x) => x.cliente_id !== m.cliente_id).concat(nova);
-      }
-      const v = await api.fichas.guardarVisita({ marcacao_id: id, cliente_id: m.cliente_id, staff_id: D.dados.staff_id, perfil_id: S.eu.id, dia: D.dados.dia, servico: m.servico, loja: m.loja, observacao: obs, produto: prod, produto_desc: prod ? pdesc : "" });
-      D.dados.visitas = D.dados.visitas.filter((x) => x.marcacao_id !== id).concat(v);
+      if (m.cliente_id && sens && !f?.consentimento_em && !cons) { toast("Para guardar dados de saúde, marca primeiro o consentimento do cliente.", true); return; }
+      // o servidor confirma a marcação no Booknetic e preenche o cliente, o barbeiro e o dia
+      const r = await api.fichas.guardar({ marcacao_id: id, staff_id: eGestor(S.eu) ? D.dados.staff_id : undefined, observacao: obs, produto: prod, produto_desc: prod ? pdesc : "",
+        notas, consentimento: cons, sensiveis: sens, cliente_id: m.cliente_id, cliente: m.cliente, ja_consent: !!f?.consentimento_em });
+      if (r.ficha) D.dados.fichas = D.dados.fichas.filter((x) => x.cliente_id !== r.ficha.cliente_id).concat(r.ficha);
+      if (r.visita) D.dados.visitas = D.dados.visitas.filter((x) => x.marcacao_id !== id).concat(r.visita);
       Object.keys(D.raw).filter((k) => k.endsWith(String(id))).forEach((k) => delete D.raw[k]);
       D.aberto = null; render(); toast("Guardado");
     } catch (e) { falha(e); }

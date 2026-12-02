@@ -388,8 +388,9 @@ function ligarFiabilidade() {
     estavaOffline = r.offline;
     agendarRender();
   });
-  aoEvento("dados", ({ nome, dados }) => {
-    if (S.fase !== "app") return;
+  aoEvento("dados", ({ nome, uid, dados }) => {
+    // só aplica respostas da conta que está aberta agora
+    if (S.fase !== "app" || !S.eu || uid !== S.eu.id) return;
     if (nome === "principal") aplicarPrincipal(dados);
     else if (nome === "crm" && CRM.aplicar) CRM.aplicar(dados);
   });
@@ -590,7 +591,7 @@ function vistaEntrar() {
     '<div class="form-entrada">' +
     '<label>Email<input id="e-email" type="email" autocomplete="username" inputmode="email" required></label>' +
     '<label>Palavra-passe<input id="e-pass" type="password" autocomplete="current-password" required></label>' +
-    '<label class="chk-entrada"><input id="e-partilhado" type="checkbox"' + (aparelhoPartilhado() ? " checked" : "") + '> Aparelho partilhado: não guardar dados neste aparelho</label>' +
+    '<label class="chk-entrada"><input id="e-partilhado" type="checkbox"' + (aparelhoPartilhado() ? " checked" : "") + '> Aparelho partilhado: não guardar dados nem a sessão neste aparelho</label>' +
     '<button class="btn" type="submit"' + (S.aEntrar ? " disabled" : "") + ">" + (S.aEntrar ? "A entrar…" : "Entrar") + "</button>" +
     '<p class="nota-entrada">Esqueceste-te da palavra-passe? Pede ao Samuel ou ao CEO para a repor na página Equipa.</p>' +
     "</div>" + logos + "</form></div>";

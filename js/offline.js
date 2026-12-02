@@ -42,7 +42,8 @@ async function limparCache() {
 
 /* ------------------------------ estado ------------------------------ */
 const E = { uid: null, offline: !navigator.onLine, dadosDe: null, fila: [], aSincronizar: false, geracao: 0 };
-// aparelho partilhado (escolhido ao entrar): não se guarda cópia dos dados neste aparelho
+// aparelho partilhado (escolhido ao entrar): não se guarda cópia dos dados neste aparelho, a sessão acaba quando se fecha a app
+// e as alterações sem rede não ficam em fila (pede-se para tentar quando houver ligação)
 const CHAVE_PARTILHADO = "central26-partilhado";
 export const aparelhoPartilhado = () => { try { return localStorage.getItem(CHAVE_PARTILHADO) === "1"; } catch { return false; } };
 export function definirPartilhado(v) { try { v ? localStorage.setItem(CHAVE_PARTILHADO, "1") : localStorage.removeItem(CHAVE_PARTILHADO); } catch { /* sem armazenamento */ } }
@@ -51,6 +52,10 @@ export const estadoRede = () => ({ offline: E.offline, dadosDe: E.dadosDe, porEn
 const chaveFila = () => "central26-fila-" + (E.uid || "anon");
 function lerFila() { try { E.fila = JSON.parse(localStorage.getItem(chaveFila()) || "[]"); } catch { E.fila = []; } }
 function guardarFila() { try { localStorage.setItem(chaveFila(), JSON.stringify(E.fila)); } catch { /* sem espaço */ } emitir("rede", estadoRede()); }
+
+const SEM_FILA = "Sem ligação. Neste aparelho partilhado as alterações não ficam guardadas: tenta de novo quando houver rede.";
+// uma resposta só vale para a sessão que a pediu (a mesma conta e sem «Sair» pelo meio)
+const mesmaSessao = (g, uid) => g === E.geracao && uid === E.uid;
 
 export const eRede = (e) => !navigator.onLine || /Sem ligação|Failed to fetch|NetworkError|Load failed|network|fetch|tempo esgotado/i.test(String(e?.message || e));
 
@@ -145,10 +150,12 @@ export function envolverApi(api, extra) {
     const k = E.uid + ":" + nome, g = E.geracao, uid = E.uid;
     const cache = await lerCache(k).catch(() => null);
     // só grava se a sessão for a mesma: uma leitura que acabe depois de «Sair» não volta a encher a cópia
-    const rede = orig(...args).then((d) => { if (g === E.geracao && uid === E.uid) gravarCache(k, { em: Date.now(), d }); return d; });
+    const rede = orig(...args).then((d) => { if (mesmaSessao(g, uid)) gravarCache(k, { em: Date.now(), d }); return d; });
+    // atualização em segundo plano: só se a sessão ainda for a mesma, e leva a conta a que pertence
+    const depois = () => rede.then((d) => { if (!mesmaSessao(g, uid)) return; marcarOnline(); emitir("dados", { nome, uid, dados: sobreporFila(nome, d) }); });
     if (cache && (swr || !navigator.onLine)) {
       // mostra já o que está guardado e atualiza quando o servidor responder
-      rede.then((d) => { marcarOnline(); emitir("dados", { nome, dados: sobreporFila(nome, d) }); }).catch((e) => { if (eRede(e)) marcarOffline(cache.em); });
+      depois().catch((e) => { if (eRede(e) && mesmaSessao(g, uid)) marcarOffline(cache.em); });
       if (!navigator.onLine) marcarOffline(cache.em);
       return sobreporFila(nome, cache.d);
     }
@@ -159,13 +166,13 @@ export function envolverApi(api, extra) {
     } catch (e) {
       if (cache && eRede(e)) {
         marcarOffline(cache.em);
-        rede.then((d) => { marcarOnline(); emitir("dados", { nome, dados: sobreporFila(nome, d) }); }).catch(() => {});
+        depois().catch(() => {});
         return sobreporFila(nome, cache.d);
       }
       throw e;
     }
   };
-  substituir("sessao", (orig) => async () => { const u = await orig(); if (u && u.id !== E.uid) { E.uid = u.id; lerFila(); emitir("rede", estadoRede()); } return u; });
+  substituir("sessao", (orig) => async () => { const u = await orig(); if (u && u.id !== E.uid) { E.geracao++; E.uid = u.id; lerFila(); emitir("rede", estadoRede()); } return u; });
   substituir("entrar", (orig) => async (...a) => { await orig(...a); await api.sessao(); });
   substituir("meuPerfil", leitor("perfil"));
   substituir("carregar", leitor("principal", true));
@@ -229,7 +236,7 @@ export function envolverApi(api, extra) {
         guardarFila();
         return { ...(base || { id }), ...campos, _pendente: true };
       };
-      if (emFila && !navigator.onLine) { marcarOffline(); return naFila(); }
+      if (emFila && !navigator.onLine) { marcarOffline(); if (aparelhoPartilhado()) throw new Error(SEM_FILA); return naFila(); }
       try {
         const v = await verificar(tabela, id, campos, base, false);
         if (!v.gravar) return v.linha;
@@ -237,7 +244,7 @@ export function envolverApi(api, extra) {
         api.gravado?.(tabela, id, r);
         return r;
       } catch (e) {
-        if (emFila && eRede(e)) { marcarOffline(); return naFila(); }
+        if (emFila && eRede(e)) { marcarOffline(); if (aparelhoPartilhado()) throw new Error(SEM_FILA); return naFila(); }
         throw e;
       }
     });
@@ -259,8 +266,8 @@ export function envolverApi(api, extra) {
         guardarFila();
         return linha;
       };
-      if (!navigator.onLine) { marcarOffline(); return naFila(); }
-      try { return await orig(dados, ...resto); } catch (e) { if (eRede(e)) { marcarOffline(); return naFila(); } throw e; }
+      if (!navigator.onLine) { marcarOffline(); if (aparelhoPartilhado()) throw new Error(SEM_FILA); return naFila(); }
+      try { return await orig(dados, ...resto); } catch (e) { if (eRede(e)) { marcarOffline(); if (aparelhoPartilhado()) throw new Error(SEM_FILA); return naFila(); } throw e; }
     });
   }
 

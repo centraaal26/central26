@@ -155,7 +155,13 @@ export function criarDemo() {
           visitas: [], historico: [{ cliente_id: 2, dia: "2026-11-04", servico: "Corte", observacao: "Gosta do degradê baixo.", produto: true, produto_desc: "Clay" }] };
       },
     },
-    fichas: { async guardarFicha(f) { return { ...f }; }, async guardarVisita(v) { return { ...v }; } },
+    fichas: {
+      async guardar(d) {
+        const dia = new Date().toISOString().slice(0, 10);
+        return { ok: true, ficha: d.cliente_id ? { cliente_id: d.cliente_id, nome: d.cliente || "", notas: d.notas || "", sensiveis: d.consentimento || d.ja_consent ? d.sensiveis || "" : "", consentimento_em: d.consentimento || d.ja_consent ? new Date().toISOString() : null } : null,
+          visita: { marcacao_id: d.marcacao_id, cliente_id: d.cliente_id || null, dia, observacao: d.observacao || "", produto: !!d.produto, produto_desc: d.produto ? d.produto_desc || "" : "" } };
+      },
+    },
     // Arquivo da contabilidade (exemplo genérico): documentos já lidos, sem IA
     arquivo: (() => {
       const cat = [["rendas", "barbearia", "Imobiliária Exemplo, Lda", 850], ["publicidade", "twentysix", "Plataforma de anúncios", 320], ["publicidade", "barbearia", "Plataforma de anúncios", 280],

@@ -21,8 +21,17 @@ function erroPt(e) {
 const ok = ({ data, error }) => { if (error) throw erroPt(error); return data; };
 
 export function criarApi() {
+  // Sessão: no aparelho pessoal fica guardada (localStorage); num aparelho partilhado só dura enquanto a app estiver aberta (sessionStorage)
+  const partilhado = () => { try { return localStorage.getItem("central26-partilhado") === "1"; } catch { return false; } };
+  const guardaSessao = {
+    getItem(k) { try { return (partilhado() ? sessionStorage : localStorage).getItem(k); } catch { return null; } },
+    setItem(k, v) {
+      try { if (partilhado()) { sessionStorage.setItem(k, v); localStorage.removeItem(k); } else { localStorage.setItem(k, v); sessionStorage.removeItem(k); } } catch { /* sem armazenamento */ }
+    },
+    removeItem(k) { try { localStorage.removeItem(k); } catch { /* */ } try { sessionStorage.removeItem(k); } catch { /* */ } },
+  };
   const sb = createClient(SUPABASE_URL, SUPABASE_CHAVE, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "central26-sessao" },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "central26-sessao", storage: guardaSessao },
   });
 
   async function invocar(nome, corpo) {
@@ -315,9 +324,9 @@ export function criarApi() {
       async barbeiros() { return invocar("booknetic", { acao: "barbeiros" }); },
       async dia(staff) { return invocar("booknetic", staff ? { acao: "dia", staff_id: staff } : { acao: "dia" }); },
     },
+    // as fichas gravam-se pela função «booknetic», que confirma que a marcação é do dia de hoje do barbeiro
     fichas: {
-      async guardarFicha(f) { return ok(await sb.from("bk_fichas").upsert(f, { onConflict: "cliente_id" }).select().single()); },
-      async guardarVisita(v) { return ok(await sb.from("bk_visitas").upsert(v, { onConflict: "marcacao_id" }).select().single()); },
+      async guardar(dados) { return invocar("booknetic", { acao: "guardar", ...dados }); },
     },
     async empregados(acao, dados) {
       const chamada = {

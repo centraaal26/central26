@@ -27,7 +27,7 @@ async function bk(caminho: string, q: Record<string, string> = {}) {
 }
 
 // estrutura sem valores pessoais: chaves, tipos e, para campos não pessoais, um exemplo curto
-const PESSOAL = /name|nome|email|phone|tel|mobile|birth|address|morada|note|nota|comment|first|last|customer_(?!id)/i;
+const PESSOAL = /name|nome|email|phone|tel|mobile|birth|address|morada|note|nota|comment|first|last|^customer$|customer_(?!id)/i;
 function forma(v: unknown, chave = "", nivel = 0): unknown {
   if (nivel > 4) return "…";
   if (Array.isArray(v)) return { lista: v.length, item: v.length ? forma(v[0], chave, nivel + 1) : null };
@@ -69,6 +69,38 @@ Deno.serve(async (req) => {
       }
       return json({ ok: true, res });
     }
+    // «O meu dia»: as marcações de hoje do barbeiro (o da conta; a direção pode escolher outro), com a ficha de cada cliente
+    if (acao === "dia") {
+      const { data: eu } = await admin.from("perfis").select("id, ativo, papel, departamento_id, booknetic_staff_id").eq("id", sessao.user.id).maybeSingle();
+      if (!eu?.ativo) return json({ erro: "A tua conta está desativada." }, 403);
+      const gestorDia = ["ceo", "admin"].includes(eu.papel);
+      const staff = gestorDia && corpo.staff_id ? +corpo.staff_id : eu.booknetic_staff_id;
+      if (!staff) return json({ erro: gestorDia ? "Escolhe um barbeiro." : "A tua conta ainda não está ligada ao Booknetic. Pede à direção para a ligar." }, 400);
+      const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
+      const cal = await bk("calendar", { start: hoje + "T00:00:00", end: hoje + "T23:59:59" });
+      if (cal.estado !== 200) return json({ erro: "O Booknetic não respondeu (" + cal.estado + ")." }, 502);
+      const itens = (((cal.corpo as any)?.data?.data) || []).filter((x: any) => +x.staff_id === staff);
+      // detalhe de cada marcação, para saber o cliente (id e telefone)
+      const marcacoes = await Promise.all(itens.map(async (x: any) => {
+        const d = await bk("appointments/" + x.appointment_id).catch(() => null);
+        const a: any = (d?.corpo as any)?.data?.data || (d?.corpo as any)?.data || {};
+        const c: any = a.customer || (a.customers && a.customers[0]) || {};
+        const clienteId = +(a.customerId || a.customer_id || c.id || c.customerId || 0) || null;
+        const nome = String(x.customer || [a.customerFirstName, a.customerLastName].filter(Boolean).join(" ") || [c.firstName, c.lastName].filter(Boolean).join(" ") || "").trim();
+        const telefone = String(a.customerPhoneNumber || a.customerPhone || c.phoneNumber || c.phone || "").trim();
+        return { marcacao_id: +x.appointment_id, inicio: x.start_time, fim: x.end_time, servico: x.title || x.service_name || "", loja: x.location_name || "",
+          estado: x.status?.title || "", estado_slug: x.status?.slug || "", cliente_id: clienteId, cliente: nome, telefone };
+      }));
+      marcacoes.sort((p, q) => String(p.inicio).localeCompare(String(q.inicio)));
+      const ids = marcacoes.map((m) => m.cliente_id).filter(Boolean) as number[];
+      const [{ data: fichas }, { data: visitas }, { data: hist }] = await Promise.all([
+        ids.length ? admin.from("bk_fichas").select("*").in("cliente_id", ids) : Promise.resolve({ data: [] as any[] }),
+        admin.from("bk_visitas").select("*").in("marcacao_id", marcacoes.map((m) => m.marcacao_id).length ? marcacoes.map((m) => m.marcacao_id) : [0]),
+        ids.length ? admin.from("bk_visitas").select("cliente_id, dia, servico, observacao, produto, produto_desc").in("cliente_id", ids).lt("dia", hoje).order("dia", { ascending: false }).limit(200) : Promise.resolve({ data: [] as any[] }),
+      ]);
+      return json({ ok: true, dia: hoje, staff_id: staff, marcacoes, fichas: fichas || [], visitas: visitas || [], historico: hist || [] });
+    }
+
     // barbeiros (staff) do Booknetic, com a loja de cada um: para criar e ligar as contas na Central (só a direção)
     if (acao === "barbeiros") {
       const { data: gestor } = await sb.rpc("e_gestor");

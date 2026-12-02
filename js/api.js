@@ -313,6 +313,11 @@ export function criarApi() {
     },
     booknetic: {
       async barbeiros() { return invocar("booknetic", { acao: "barbeiros" }); },
+      async dia(staff) { return invocar("booknetic", staff ? { acao: "dia", staff_id: staff } : { acao: "dia" }); },
+    },
+    fichas: {
+      async guardarFicha(f) { return ok(await sb.from("bk_fichas").upsert(f, { onConflict: "cliente_id" }).select().single()); },
+      async guardarVisita(v) { return ok(await sb.from("bk_visitas").upsert(v, { onConflict: "marcacao_id" }).select().single()); },
     },
     async empregados(acao, dados) {
       const chamada = {

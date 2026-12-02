@@ -147,7 +147,15 @@ export function criarDemo() {
             { id: 102, nome: "Tiago Exemplo", email: "barbeiro2@exemplo.pt", ativo: true, lojas: ["Loja Norte"] },
             { id: 103, nome: "Antigo Barbeiro", email: "antigo@exemplo.pt", ativo: false, lojas: ["Loja Norte"] }] };
       },
+      async dia() {
+        const hoje = new Date().toISOString().slice(0, 10);
+        const m = (id, h, f, cli, serv, cid) => ({ marcacao_id: id, inicio: h, fim: f, servico: serv, loja: "Loja Centro", estado: "Aprovada", estado_slug: "approved", cliente_id: cid, cliente: cli, telefone: "910 000 00" + (id % 10), nota: "" });
+        return { ok: true, dia: hoje, staff_id: 101, marcacoes: [m(1, "09:30", "10:00", "Cliente Exemplo A", "Corte", 1), m(2, "10:00", "10:45", "Cliente Exemplo B", "Corte e barba", 2), m(3, "11:00", "11:30", "Cliente Exemplo C", "Barba", 3)],
+          fichas: [{ cliente_id: 2, nome: "Cliente Exemplo B", notas: "Máquina 2 dos lados, risca à esquerda.", sensiveis: "", consentimento_em: null }],
+          visitas: [], historico: [{ cliente_id: 2, dia: "2026-11-04", servico: "Corte", observacao: "Gosta do degradê baixo.", produto: true, produto_desc: "Clay" }] };
+      },
     },
+    fichas: { async guardarFicha(f) { return { ...f }; }, async guardarVisita(v) { return { ...v }; } },
     // Arquivo da contabilidade (exemplo genérico): documentos já lidos, sem IA
     arquivo: (() => {
       const cat = [["rendas", "barbearia", "Imobiliária Exemplo, Lda", 850], ["publicidade", "twentysix", "Plataforma de anúncios", 320], ["publicidade", "barbearia", "Plataforma de anúncios", 280],

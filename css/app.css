@@ -2554,3 +2554,5 @@ body.protegida img{-webkit-user-drag:none}
 .arq-anos{margin-bottom:10px;width:max-content;max-width:100%}
 .arq-tot{margin:0 0 14px;font-size:14px}
 .arq-tot b{font-family:var(--f-mono);font-size:18px}
+.form-entrada .chk-entrada{flex-direction:row;align-items:center;gap:8px;font-size:12.5px;color:var(--side-muted);cursor:pointer}
+.form-entrada .chk-entrada input{width:16px;height:16px;margin:0;accent-color:#C9A866}

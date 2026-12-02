@@ -403,6 +403,13 @@ Automática para as contas do departamento Barbearias (nunca para a direção). 
 - **Ocupação das cadeiras** (Lojas → Marcações → Dias e horas → Ocupação): marcações do Booknetic por hora ÷ (cadeiras × serviços que cabem numa hora). A direção indica as cadeiras de cada loja e a duração média de um serviço (por omissão 30 minutos), guardado em `configuracao.bar_ocupacao`.
 - **Lembrete de corte aos clientes**: faz-se no Booknetic (Workflows → evento «Booking ends» → «After» N dias), para os dados dos clientes não saírem do Booknetic. A Central não guarda nem envia nada aos clientes finais.
 
+### 3z-o. Segurança (relatório de 2 de dezembro de 2026)
+- `supabase/42-seguranca.sql`: barreira global (política restritiva em todas as tabelas): uma conta desativada deixa de ler e escrever no mesmo instante, mesmo com sessão aberta; verificações de prazos e tarefas sem responsável já não deixam passar; aprovar propostas da IA volta a confirmar a autoridade; responsável de loja e «Os meus números» exigem conta ativa.
+- `supabase/43-conta-limitada.sql`: conta limitada vê os euros do seu departamento e nunca os dos outros; o histórico não lhe mostra versões com euros.
+- Leitor de Excel 0.20.3 guardado na Central (`vendor/`), em vez da 0.18.5 do jsDelivr.
+- «Sair» apaga a cópia dos dados do aparelho e não deixa leituras atrasadas voltarem a gravá-la; com alterações por enviar e sem rede, avisa e só apaga se a pessoa escolher «Sair e apagar». Ao entrar, «Aparelho partilhado» não guarda cópia nenhuma no aparelho.
+- No Supabase (à mão): desligar o registo público em Authentication → Sign In / Providers → «Allow new users to sign up».
+
 ### 3z-n. Arquivo da contabilidade e ligação ao Booknetic
 - **Arquivo da contabilidade** (`supabase/41-arquivo-contabilidade.sql`, função `arquivo-extrair`, menu «Contabilidade», só a direção): os documentos lançados pela contabilidade no Bizdocs entram por um ficheiro JSON exportado do Bizdocs. A IA lê cada documento (emitente, data, total, IVA, categoria e marca). Se a base mais o IVA não der o total, ou se o total não aparecer no documento, relê com o modelo principal; se ainda assim não bater, o documento fica «a rever» e não entra nos totais. Tem dados pessoais (salários, NIF, rendas): fica só na base de dados, nunca no repositório.
 - **Booknetic** (função `booknetic`): liga ao Booknetic do site pela API (`/wp-json/booknetic/v1`) com uma palavra-passe de aplicação do WordPress guardada nos segredos `BOOKNETIC_URL`, `BOOKNETIC_USER` e `BOOKNETIC_APP_PASSWORD`. A ação `explorar` (direção) testa a ligação sem mostrar dados de clientes.

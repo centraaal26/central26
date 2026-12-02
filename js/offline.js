@@ -41,7 +41,11 @@ async function limparCache() {
 }
 
 /* ------------------------------ estado ------------------------------ */
-const E = { uid: null, offline: !navigator.onLine, dadosDe: null, fila: [], aSincronizar: false };
+const E = { uid: null, offline: !navigator.onLine, dadosDe: null, fila: [], aSincronizar: false, geracao: 0 };
+// aparelho partilhado (escolhido ao entrar): não se guarda cópia dos dados neste aparelho
+const CHAVE_PARTILHADO = "central26-partilhado";
+export const aparelhoPartilhado = () => { try { return localStorage.getItem(CHAVE_PARTILHADO) === "1"; } catch { return false; } };
+export function definirPartilhado(v) { try { v ? localStorage.setItem(CHAVE_PARTILHADO, "1") : localStorage.removeItem(CHAVE_PARTILHADO); } catch { /* sem armazenamento */ } }
 export const estadoRede = () => ({ offline: E.offline, dadosDe: E.dadosDe, porEnviar: E.fila.length, aEnviar: E.aSincronizar });
 
 const chaveFila = () => "central26-fila-" + (E.uid || "anon");
@@ -137,10 +141,11 @@ export function envolverApi(api, extra) {
   // leituras com cópia no aparelho
   const leitor = (nomeFn, swr) => (orig) => async (...args) => {
     const nome = typeof nomeFn === "function" ? nomeFn(...args) : nomeFn;
-    if (!nome || !E.uid) return orig(...args);
-    const k = E.uid + ":" + nome;
+    if (!nome || !E.uid || aparelhoPartilhado()) return orig(...args);
+    const k = E.uid + ":" + nome, g = E.geracao, uid = E.uid;
     const cache = await lerCache(k).catch(() => null);
-    const rede = orig(...args).then((d) => { gravarCache(k, { em: Date.now(), d }); return d; });
+    // só grava se a sessão for a mesma: uma leitura que acabe depois de «Sair» não volta a encher a cópia
+    const rede = orig(...args).then((d) => { if (g === E.geracao && uid === E.uid) gravarCache(k, { em: Date.now(), d }); return d; });
     if (cache && (swr || !navigator.onLine)) {
       // mostra já o que está guardado e atualiza quando o servidor responder
       rede.then((d) => { marcarOnline(); emitir("dados", { nome, dados: sobreporFila(nome, d) }); }).catch((e) => { if (eRede(e)) marcarOffline(cache.em); });
@@ -177,9 +182,18 @@ export function envolverApi(api, extra) {
   substituir("chat.resumo", leitor("chat-resumo"));
   substituir("chat.mensagens", leitor((canal, antes) => (antes ? null : "chat-" + canal)));
   substituir("preferencias.ler", leitor("pref"));
-  substituir("sair", (orig) => async () => {
+  // Sair apaga a cópia dos dados deste aparelho. As alterações por enviar seguem antes; se não for possível (sem rede),
+  // só se apagam quando a pessoa o pede (apagarPendentes), para nunca se perder trabalho sem aviso.
+  substituir("sair", (orig) => async (opcoes = {}) => {
     if (E.fila.length && navigator.onLine) await sincronizar().catch(() => {});
-    await limparCache(); E.uid = null; E.fila = []; return orig();
+    const chave = chaveFila();
+    E.geracao++;
+    await limparCache();
+    if (!E.fila.length || opcoes.apagarPendentes) { try { localStorage.removeItem(chave); } catch { /* */ } }
+    E.uid = null; E.fila = [];
+    const r = await orig();
+    await limparCache(); // apanha alguma gravação que tenha começado antes
+    return r;
   });
 
   // conflitos: o que a pessoa tinha à frente (base) contra o que está agora no servidor

@@ -37,7 +37,7 @@ import { criarPesquisa } from "./pesquisa.js";
 import { criarAssistente, pedidoPublicacao, pedidoTarefa } from "./assistente.js";
 import { carregarXlsx } from "./xlsx.js";
 import { VERSAO } from "./config.js";
-import { aoEvento, estadoRede } from "./offline.js";
+import { aoEvento, estadoRede, aparelhoPartilhado, definirPartilhado } from "./offline.js";
 import { criarFiabilidade, TIPO_TABELA } from "./fiabilidade.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
@@ -588,6 +588,7 @@ function vistaEntrar() {
     '<div class="form-entrada">' +
     '<label>Email<input id="e-email" type="email" autocomplete="username" inputmode="email" required></label>' +
     '<label>Palavra-passe<input id="e-pass" type="password" autocomplete="current-password" required></label>' +
+    '<label class="chk-entrada"><input id="e-partilhado" type="checkbox"' + (aparelhoPartilhado() ? " checked" : "") + '> Aparelho partilhado: não guardar dados neste aparelho</label>' +
     '<button class="btn" type="submit"' + (S.aEntrar ? " disabled" : "") + ">" + (S.aEntrar ? "A entrar…" : "Entrar") + "</button>" +
     '<p class="nota-entrada">Esqueceste-te da palavra-passe? Pede ao Samuel ou ao CEO para a repor na página Equipa.</p>' +
     "</div>" + logos + "</form></div>";
@@ -1068,7 +1069,7 @@ function vistaPessoa(p) {
       '<div class="campos-2"><div class="campo"><label for="ep-sup">Responsável direto</label><select id="ep-sup"><option value="">Ninguém em particular</option>' +
       ativos().filter((x) => x.id !== p.id).map((x) => '<option value="' + x.id + '"' + (x.id === p.supervisor_id ? " selected" : "") + ">" + esc(x.nome) + "</option>").join("") +
       '</select><small class="ajuda">Vê as tarefas desta pessoa, pode dar-lhe tarefas e aprova as que o assistente propuser.</small></div></div>' +
-      (!["ceo", "admin"].includes(p.papel) ? '<label class="chk-txt"><input type="checkbox" id="ep-restrito"' + (p.restrito ? " checked" : "") + "> Acesso limitado: só vê as suas tarefas, as mensagens e o módulo do departamento, e nada com valores em euros (€)</label>" : "") +
+      (!["ceo", "admin"].includes(p.papel) ? '<label class="chk-txt"><input type="checkbox" id="ep-restrito"' + (p.restrito ? " checked" : "") + "> Acesso limitado: só vê as suas tarefas, as mensagens e o módulo do departamento; valores em euros (€) só os do seu departamento</label>" : "") +
       '<div class="acts"><button class="btn pri" type="submit">Guardar alterações</button><button class="btn sec" type="button" data-acao="repor-pass" data-id="' + p.id + '">Repor palavra-passe</button>' +
       (p.ativo ? '<button class="btn perigo-sec" type="button" data-acao="ativar" data-id="' + p.id + '" data-ativo="0">Desativar conta</button>' : '<button class="btn sec" type="button" data-acao="ativar" data-id="' + p.id + '" data-ativo="1">Reativar conta</button>') +
       "</div></form>" + (S.novaPass && S.novaPass.id === p.id ? senhaHTML(S.novaPass.password, p.nome) : "") + "</section>";
@@ -1492,7 +1493,15 @@ document.addEventListener("click", async (e) => {
   switch (acao) {
     case "demo-entrar": await api.entrar(id); S.fase = "a-carregar"; render(); await entrarNaApp(await api.sessao()); break;
     case "demo-repor": api.repor(); await recarregar(); toast("Dados de demonstração repostos."); break;
-    case "sair": limparDados(); await api.sair(); S.fase = "entrar"; S.erroEntrada = ""; render(); break;
+    case "sair": {
+      const pend = estadoRede().porEnviar;
+      if (pend && !navigator.onLine && api.modo !== "demo") {
+        toast("Tens " + pend + (pend === 1 ? " alteração por enviar" : " alterações por enviar") + " e estás sem rede. Liga-te para as enviar antes de sair, ou sai e apaga-as deste aparelho.",
+          { acao: { rotulo: "Sair e apagar", fn: async () => { limparDados(); await api.sair({ apagarPendentes: true }); S.fase = "entrar"; S.erroEntrada = ""; render(); } }, ms: 12000 });
+        break;
+      }
+      limparDados(); await api.sair(); S.fase = "entrar"; S.erroEntrada = ""; render(); break;
+    }
     case "alternar": if (!el.disabled) alternar(id); break;
     case "abrir": if (!el.classList.contains("arrastar")) abrirTarefa(id); break;
     case "fechar": fechar(); break;
@@ -1582,6 +1591,7 @@ document.addEventListener("submit", async (e) => {
   if (f.id === "form-entrar") {
     const email = $("#e-email").value, pass = $("#e-pass").value;
     if (!email || !pass) { S.erroEntrada = "Indica o email e a palavra-passe."; render(); return; }
+    definirPartilhado(!!$("#e-partilhado")?.checked);
     S.aEntrar = true; S.erroEntrada = ""; render();
     try { await api.entrar(email, pass); S.aEntrar = false; S.fase = "a-carregar"; render(); await entrarNaApp(await api.sessao()); }
     catch (err) { S.aEntrar = false; S.erroEntrada = err.message; render(); const pe = $("#e-email"); if (pe) pe.value = email; }

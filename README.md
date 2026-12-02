@@ -403,6 +403,10 @@ Automática para as contas do departamento Barbearias (nunca para a direção). 
 - **Ocupação das cadeiras** (Lojas → Marcações → Dias e horas → Ocupação): marcações do Booknetic por hora ÷ (cadeiras × serviços que cabem numa hora). A direção indica as cadeiras de cada loja e a duração média de um serviço (por omissão 30 minutos), guardado em `configuracao.bar_ocupacao`.
 - **Lembrete de corte aos clientes**: faz-se no Booknetic (Workflows → evento «Booking ends» → «After» N dias), para os dados dos clientes não saírem do Booknetic. A Central não guarda nem envia nada aos clientes finais.
 
+### 3z-n. Arquivo da contabilidade e ligação ao Booknetic
+- **Arquivo da contabilidade** (`supabase/41-arquivo-contabilidade.sql`, função `arquivo-extrair`, menu «Contabilidade», só a direção): os documentos lançados pela contabilidade no Bizdocs entram por um ficheiro JSON exportado do Bizdocs. A IA lê cada documento (emitente, data, total, IVA, categoria e marca). Se a base mais o IVA não der o total, ou se o total não aparecer no documento, relê com o modelo principal; se ainda assim não bater, o documento fica «a rever» e não entra nos totais. Tem dados pessoais (salários, NIF, rendas): fica só na base de dados, nunca no repositório.
+- **Booknetic** (função `booknetic`): liga ao Booknetic do site pela API (`/wp-json/booknetic/v1`) com uma palavra-passe de aplicação do WordPress guardada nos segredos `BOOKNETIC_URL`, `BOOKNETIC_USER` e `BOOKNETIC_APP_PASSWORD`. A ação `explorar` (direção) testa a ligação sem mostrar dados de clientes.
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

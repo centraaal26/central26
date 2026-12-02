@@ -59,6 +59,10 @@ Deno.serve(async (req) => {
       ];
       const extra = Array.isArray(corpo.pedidos) ? corpo.pedidos.slice(0, 10) : [];
       const res = [];
+      // quem é o utilizador da palavra-passe de aplicação para o WordPress (só o código de erro ou os papéis)
+      const eu = await fetch(BK + "/wp-json/wp/v2/users/me?context=edit", { headers: { Authorization: AUTH } });
+      const ej = await eu.json().catch(() => ({}));
+      res.push({ caminho: "wp/v2/users/me", estado: eu.status, forma: ej.code ? { code: ej.code, message: ej.message } : { roles: ej.roles, capacidades_booknetic: Object.keys(ej.capabilities || {}).filter((k) => /booknetic|manage_options/.test(k)) } });
       for (const [c, q] of [...pedidos, ...extra]) {
         const r = await bk(c, q);
         res.push({ caminho: c, q, estado: r.estado, forma: forma(r.corpo) });

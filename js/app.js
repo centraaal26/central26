@@ -15,6 +15,7 @@ import { criarMackay } from "./mackay.js";
 import { criarLojaOnline } from "./lojaonline.js";
 import { criarBarbeiros } from "./barbeiros.js";
 import { criarAvaliacao } from "./avaliacao.js";
+import { criarArquivo } from "./arquivo.js";
 import { criarCredito } from "./credito.js";
 import { criarSemaforo } from "./semaforo.js";
 import { criarChamadas } from "./chamadas.js";
@@ -253,7 +254,7 @@ async function arrancar() {
 
 function limparDados() {
   if (desligar) { desligar(); desligar = null; }
-  CRM.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null;
+  CRM.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null;
   Object.assign(S, { user: null, eu: null, perfis: {}, deps: {}, tarefas: {}, notifs: [], atividade: [], config: {}, aberto: null, carregou: false });
 }
 
@@ -433,6 +434,7 @@ function lerRota(desenhar = true) {
     else if (r === "lojas") { rota = "lojas"; param = p || null; }
     else if (r === "numeros") { rota = "numeros"; param = null; }
     else if (r === "avaliacao") { rota = "avaliacao"; param = null; }
+    else if (r === "arquivo") { rota = "arquivo"; param = null; }
     else if (r === "chamada" && p) { rota = "chamada"; param = p; }
     else if (r === "copia") { rota = "definicoes"; setTimeout(() => $("#sec-copia")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); }
     else if (r === "stock" && p) { rota = "stock"; param = p; }
@@ -642,6 +644,7 @@ function vistaApp() {
     if (podeAcademy(S.eu)) side += '<a href="#academy"' + (["academy", "formando", "formacao"].includes(S.rota) ? ' aria-current="page"' : "") + ">" + I.capelo + '<span class="nm">26 Academy</span></a>';
     if (podeFinanceiro(S.eu)) side += '<a href="#financeiro"' + atual("financeiro") + ">" + I.euro + '<span class="nm">Financeiro</span></a>';
     if (AV.visivel()) side += '<a href="#avaliacao"' + atual("avaliacao") + ">" + I.euro + '<span class="nm">Avaliação</span></a>';
+    if (ARQ.visivel()) side += '<a href="#arquivo"' + atual("arquivo") + ">" + I.lista + '<span class="nm">Contabilidade</span></a>';
     if (podeOperacional(S.eu)) { const n = OP.contagem(); side += '<a href="#operacional"' + (["operacional", "fornecedor", "pedido"].includes(S.rota) ? ' aria-current="page"' : "") + ">" + I.caixa + '<span class="nm">Fornecedores</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (AUD.visivel()) { const n = AUD.contagem(); side += '<a href="#auditoria"' + atual("auditoria") + ">" + I.escudo + '<span class="nm">Auditoria dos sites</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (podeEncomendas(S.eu)) { const n = LOG.contagem(); side += '<a href="#logistica"' + (S.rota === "logistica" || S.rota === "encomenda" ? ' aria-current="page"' : "") + ">" + I.camiao + '<span class="nm">Logística</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
@@ -691,6 +694,7 @@ function vistaApp() {
   else if (S.rota === "lojas") corpo = LOJ.vista(S.param);
   else if (S.rota === "numeros" && BAR.visivelNumeros()) corpo = BAR.vistaNumeros();
   else if (S.rota === "avaliacao" && AV.visivel()) corpo = AV.vista();
+  else if (S.rota === "arquivo" && ARQ.visivel()) corpo = ARQ.vista();
   else if (S.rota === "chamada" && podeCrm(S.eu)) { if (S.crm?.estado === "por-carregar") CRM.carregar(); corpo = CH.vista(S.param); }
   else if ((S.rota === "marketing" || S.rota === "publicacao") && podeMarketing(S.eu)) corpo = MK.vista(S.rota === "marketing" ? S.param : null);
   else if ((S.rota === "stocks" || S.rota === "stock") && podeStocks(S.eu)) corpo = STK.vista(S.rota === "stocks" ? S.param : null);
@@ -707,7 +711,7 @@ function vistaApp() {
   const marcaAtual = S.rota === "marca" ? S.param : "twentysix";
   const nova = S.versaoNova ? '<div class="aviso aviso-acao versao-nova" role="status"><span><b>Há uma versão nova da Central 26.</b> Atualiza para ficares com as últimas correções.</span><button class="btn pri" data-acao="atualizar-app">Atualizar agora</button></div>' : "";
   // animação de entrada só quando se muda de página (não a cada atualização)
-  const NORM = { proposta: "prospecao", prazo: "prazos", viatura: "prazos", formando: "academy", formacao: "academy", stock: "stocks", publicacao: "marketing", fornecedor: "operacional", pedido: "operacional", encomenda: "logistica", cliente: "comercial", tarefa: "inicio", chamada: "comercial", avaliacao: "avaliacao" };
+  const NORM = { proposta: "prospecao", prazo: "prazos", viatura: "prazos", formando: "academy", formacao: "academy", stock: "stocks", publicacao: "marketing", fornecedor: "operacional", pedido: "operacional", encomenda: "logistica", cliente: "comercial", tarefa: "inicio", chamada: "comercial", avaliacao: "avaliacao", arquivo: "arquivo" };
   const chaveAnim = (NORM[S.rota] || S.rota) + (["marca", "pessoa"].includes(S.rota) ? "-" + S.param : "");
   const anim = S.carregou && S.rota !== "chat" && S.rotaAnim !== chaveAnim && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (S.carregou) S.rotaAnim = chaveAnim;
@@ -1185,7 +1189,7 @@ function vistaDefinicoes() {
   const p = estadoPush();
   let h = '<div class="cab"><div><div class="eyebrow neutro">' + esc(S.eu.email) + "</div><h1>Mais</h1></div></div>";
   h += '<nav class="atalhos" aria-label="Secções">' + (eRestrito(S.eu) ? [["#notificacoes", I.sino, "Notificações"], ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : [])] : [["#agenda", I.cal, "Agenda"], ["#notificacoes", I.sino, "Notificações"], ["#atividade", I.grafico, "Quem fez o quê"], ["#equipa", I.equipa, "Equipa"], ...(podeCrm(S.eu) ? [["#comercial", I.loja, "Comercial"], ["#prospecao", I.alvo, "Prospeção"]] : []),
-    ...(podeEncomendas(S.eu) ? [["#logistica", I.camiao, "Logística"]] : []), ...(podeOperacional(S.eu) ? [["#operacional", I.caixa, "Fornecedores"]] : []), ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : []), ...(podeStocks(S.eu) ? [["#stocks", I.stock, "Stocks TwentySix"]] : []), ...(podePrazos(S.eu) ? [["#prazos", I.carro, "Seguros e viaturas"]] : []), ...(podeAcademy(S.eu) ? [["#academy", I.capelo, "26 Academy"]] : []), ...(eGestor(S.eu) ? [["#relatorio", I.grafico, "Relatório mensal"], ["#avaliacao", I.euro, "Avaliação das empresas"]] : []), ["#assistente", I.ia, "Assistente"],
+    ...(podeEncomendas(S.eu) ? [["#logistica", I.camiao, "Logística"]] : []), ...(podeOperacional(S.eu) ? [["#operacional", I.caixa, "Fornecedores"]] : []), ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : []), ...(podeStocks(S.eu) ? [["#stocks", I.stock, "Stocks TwentySix"]] : []), ...(podePrazos(S.eu) ? [["#prazos", I.carro, "Seguros e viaturas"]] : []), ...(podeAcademy(S.eu) ? [["#academy", I.capelo, "26 Academy"]] : []), ...(eGestor(S.eu) ? [["#relatorio", I.grafico, "Relatório mensal"], ["#avaliacao", I.euro, "Avaliação das empresas"], ["#arquivo", I.lista, "Arquivo da contabilidade"]] : []), ["#assistente", I.ia, "Assistente"],
     ...(AUD.visivel() ? [["#auditoria", I.escudo, "Auditoria dos sites"]] : []), ...(podeFinanceiro(S.eu) ? [["#financeiro", I.euro, "Financeiro"]] : []), ["#reciclagem", I.lixo, "Reciclagem"], ...(PROP.visivel() ? [["#propostas", I.ia, "Propostas de tarefas"]] : []), ...(BAR.visivelNumeros() ? [["#numeros", I.grafico, "Os meus números"]] : [])])
     .map(([href, ic, r]) => '<a href="' + href + '">' + ic + "<span>" + r + "</span>" + I.seta + "</a>").join("") + "</nav>";
   if (!S.prefs && api.preferencias) { S.prefs = { aCarregar: true }; api.preferencias.ler(S.eu.id).then((x) => { S.prefs = x; render(); }).catch(() => { S.prefs = { falta: true }; render(); }); }
@@ -1567,7 +1571,7 @@ document.addEventListener("click", async (e) => {
     case "foto-remover": { const antiga = S.eu.foto_path; await guardarAparencia("", S.eu.cor || ""); if (antiga) api.perfis.apagarFoto(antiga); break; }
     case "push-teste": try { const r = await api.push.teste(); toast(r.enviados ? "Notificação enviada" : "Nenhum aparelho registado. Toca em «Ativar neste aparelho»."); } catch (err) { falha(err); } break;
     case "sincronizar": api.sincronizar?.(); break;
-    default: FIA.clique(acao, el, e) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
+    default: FIA.clique(acao, el, e) || ARQ.clique(acao, el) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
   }
 });
 
@@ -1697,7 +1701,7 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("change", (e) => {
   const t = e.target;
-  if (FIA.mudar(e) || CR.mudar(e) || CH.mudar(e) || LOJW.mudar(e) || BAR.mudar(e) || PF.mudar(e) || LOJ.mudar(e) || ESTAT.mudar(e) || LOTE.mudar(e) || CRM.mudar(e) || AGENDA.mudar(e) || LOG.mudar(e) || AUD.mudar(e) || OP.mudar(e) || FIN.mudar(e) || MK.mudar(e) || STK.mudar(e) || PRZ.mudar(e) || ACA.mudar(e) || REL.mudar(e) || PRS.mudar(e)) return;
+  if (FIA.mudar(e) || ARQ.mudar(e) || CR.mudar(e) || CH.mudar(e) || LOJW.mudar(e) || BAR.mudar(e) || PF.mudar(e) || LOJ.mudar(e) || ESTAT.mudar(e) || LOTE.mudar(e) || CRM.mudar(e) || AGENDA.mudar(e) || LOG.mudar(e) || AUD.mudar(e) || OP.mudar(e) || FIN.mudar(e) || MK.mudar(e) || STK.mudar(e) || PRZ.mudar(e) || ACA.mudar(e) || REL.mudar(e) || PRS.mudar(e)) return;
   if (t.id === "pf-foto" && t.files?.[0]) { mudarFoto(t.files[0]); t.value = ""; return; }
   if (t.dataset.pref && S.prefs && !S.prefs.falta) {
     const campo = t.dataset.pref, v = t.checked; S.prefs = { ...S.prefs, [campo]: v };
@@ -1761,6 +1765,7 @@ const ESTAT = criarEstatBar({ S, api, esc, I, toast, falha, render, nomeDe });
 const BAR = criarBarbeiros({ S, api, esc, I, toast, falha, render, ativos });
 const SEM = criarSemaforo({ S, api, esc, render });
 const CR = criarCredito({ S, esc, toast, render, agendarRender });
+const ARQ = criarArquivo({ S, api, esc, toast, falha, render });
 const AV = criarAvaliacao({ S, api, esc, I, toast, falha, render, agendarRender, financeiro: () => FIN.resumo12() });
 const CH = criarChamadas({ S, api, esc, I, toast, falha, render, renderPainel, criarTarefa, nomeDe });
 const LOJ = criarLojas({ S, api, esc, I, toast, falha, render, renderPainel, abrir, nomeDe, ativos, podeFinanceiro, vistaEstat: () => ESTAT.vista(), vistaCaixa: (l) => BAR.vistaCaixa(l), podeCaixa: (l) => BAR.podeCaixa(l) });
@@ -1786,7 +1791,7 @@ const PQ = criarPesquisa({
     ...(podeEncomendas(S.eu) ? [["#logistica", I.camiao, "Logística", "encomendas rotas entregas"]] : []), ...(podeStocks(S.eu) ? [["#stocks", I.stock, "Stocks TwentySix", "stock produtos inventário"]] : []),
     ...(podePrazos(S.eu) ? [["#prazos", I.carro, "Seguros e viaturas", "seguro apólice viaturas carros carrinha revisão inspeção iuc matrícula"]] : []),
     ...(podeAcademy(S.eu) ? [["#academy", I.capelo, "26 Academy", "formandos formações ações cursos estatística regiões norte centro sul"]] : []),
-    ...(eGestor(S.eu) ? [["#relatorio", I.grafico, "Relatório mensal", "relatório mês direção vendas margem resumo email"], ["#avaliacao", I.euro, "Avaliação das empresas", "avaliação valor empresa quotas sócio investidor simulador vender parte"]] : []),
+    ...(eGestor(S.eu) ? [["#relatorio", I.grafico, "Relatório mensal", "relatório mês direção vendas margem resumo email"], ["#avaliacao", I.euro, "Avaliação das empresas", "avaliação valor empresa quotas sócio investidor simulador vender parte"], ["#arquivo", I.lista, "Arquivo da contabilidade", "contabilidade bizdocs faturas fornecedores custos despesas documentos"]] : []),
     ...(podeOperacional(S.eu) ? [["#operacional", I.caixa, "Fornecedores", "operacional orçamentos compras"]] : []), ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing", "calendário publicações redes"]] : []),
     ...(AUD.visivel() ? [["#auditoria", I.escudo, "Auditoria dos sites", "segurança sites"]] : []), ...(podeFinanceiro(S.eu) ? [["#financeiro", I.euro, "Financeiro", "faturação custos"]] : []),
     ...MARCAS.map((m) => ["#marca-" + m.id, I.lista, m.nome, "marca"]),

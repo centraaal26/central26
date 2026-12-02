@@ -2548,3 +2548,9 @@ body.protegida img{-webkit-user-drag:none}
 .bk-cfg .bk-nota{padding:0 12px 12px}
 .sem-cinza .sem-r{color:var(--muted);background:var(--sunken)}
 .sem-cinza .sem-v{color:var(--muted)}
+/* arquivo da contabilidade */
+.arq-cont{margin-bottom:12px}
+.arq-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px}
+.arq-anos{margin-bottom:10px;width:max-content;max-width:100%}
+.arq-tot{margin:0 0 14px;font-size:14px}
+.arq-tot b{font-family:var(--f-mono);font-size:18px}

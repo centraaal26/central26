@@ -469,6 +469,14 @@ export function criarApi() {
       async apagar(id) { ok(await sb.from("aval_empresas").delete().eq("id", id)); },
       async vendasSaft() { const { data, error } = await sb.rpc("aval_vendas_saft"); return error ? null : data; },
     },
+    // Arquivo da contabilidade (Bizdocs): script 41 e função arquivo-extrair; só a direção
+    arquivo: {
+      async carregar() { return todas(() => sb.from("arq_documentos").select("id, nome, data_contab, diario, paginas, estado, dados, erro").order("data_contab", { ascending: false }).order("id")); },
+      async importar(lote) { ok(await sb.from("arq_documentos").upsert(lote, { onConflict: "id", ignoreDuplicates: true })); },
+      async ler(n) { return invocar("arquivo-extrair", { n }); },
+      async corrigir(id, dados) { ok(await sb.from("arq_documentos").update({ dados, estado: "lido", erro: null }).eq("id", id)); },
+      async texto(id) { return ok(await sb.from("arq_documentos").select("texto").eq("id", id).single()).texto; },
+    },
     // Assistente de chamadas do Comercial (script 38 e função chamada-assistente)
     chamadas: {
       async preparar(cliente) { return invocar("chamada-assistente", { acao: "preparar", cliente_id: cliente }); },

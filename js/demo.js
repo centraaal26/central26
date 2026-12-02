@@ -140,6 +140,17 @@ export function criarDemo() {
     },
     async definirConfig() { /* no modo de demonstração fica só em memória (S.config) */ },
     // Avaliação (exemplo): números fictícios para mostrar o simulador
+    // Arquivo da contabilidade (exemplo genérico): documentos já lidos, sem IA
+    arquivo: (() => {
+      const cat = [["rendas", "barbearia", "Imobiliária Exemplo, Lda", 850], ["publicidade", "twentysix", "Plataforma de anúncios", 320], ["publicidade", "barbearia", "Plataforma de anúncios", 280],
+        ["mercadoria", "twentysix", "Fábrica de cosmética Exemplo", 2400], ["energia_agua", "barbearia", "Fornecedor de energia", 190], ["viaturas_combustivel_portagens", "grupo", "Portagens e combustível", 140],
+        ["contabilidade_servicos_profissionais", "grupo", "Gabinete de contabilidade", 400], ["telecomunicacoes_software", "grupo", "Operador de telecomunicações", 95]];
+      const docs = [];
+      for (let m = 1; m <= 10; m++) cat.forEach(([c, marca, emitente, v], i) => docs.push({ id: uid(), nome: "documento-" + m + "-" + i + ".pdf", data_contab: "2026-" + String(m).padStart(2, "0") + "-15", diario: "1", paginas: 1, estado: "lido", erro: null,
+        dados: { tipo: "fatura", emitente, categoria: c, marca, total: Math.round(v * (0.85 + ((m * 7 + i) % 5) / 10) * 100) / 100, data_doc: "2026-" + String(m).padStart(2, "0") + "-1" + (i % 9) } }));
+      docs.push({ id: uid(), nome: "talao-ilegivel.pdf", data_contab: "2026-10-20", diario: "2", paginas: 1, estado: "rever", erro: "total não aparece no documento", dados: { total: 12.5, categoria: "outros" } });
+      return { async carregar() { return docs; }, async importar() {}, async ler() { return { feitos: [], faltam: 0 }; }, async corrigir() {}, async texto() { return ""; } };
+    })(),
     aval: (() => {
       const e = (nome, tipo, ordem, f) => ({ id: uid(), nome, tipo, ordem, loja_id: null, notas: "", atualizado_em: agora(), ...f });
       const w = [e("TwentySix", "produtos", 1, { faturacao: 120000, custos_pessoal: 30000, custos_espaco: 9000, custos_mercadoria: 38000, custos_outros: 12000, amortizacoes: 4000, divida: 15000, caixa: 22000, multiplo: 4 }),

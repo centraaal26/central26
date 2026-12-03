@@ -5,6 +5,7 @@
 // Cada barbeiro vê só os seus números e a média da loja, sem nomes (bar_meus_numeros).
 import { eGestor, ymd, MES_L } from "./dados.js";
 import { valorProtegido } from "./protecao.js";
+import { escalaoDe } from "./regras.js";
 
 const eur = (v) => (Number(v) || 0).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 const num = (v) => (Number(v) || 0).toLocaleString("pt-PT", { maximumFractionDigits: 1 });
@@ -169,6 +170,8 @@ export function criarBarbeiros(ctx) {
   }
   function vistaNumeros() {
     if (!B.meus || B.meus.mes !== B.mes) { carregarMeus(); }
+    // escalões aprovados pela direção (Regras e prémios); sem acesso ou por aprovar, não aparecem
+    if (B.esc === undefined) { B.esc = null; api.regras.escaloes().then((r) => { B.esc = r || false; render(); }).catch(() => { B.esc = false; }); }
     const [y, m] = B.mes.split("-").map(Number);
     let h = '<div class="cab"><div><div class="eyebrow neutro">Barbearias</div><h1>Os meus números</h1><p class="sub-cab">Os teus serviços e o que entrou em caixa, dia a dia, a partir da leitura de caixa da loja. Só tu vês os teus números.</p></div></div>';
     h += '<div class="barra"><label for="bar-mes" class="muted">Mês</label><input id="bar-mes" class="inp" type="month" value="' + B.mes + '" max="' + ymd(new Date()).slice(0, 7) + '"><span class="muted">' + esc(MES_L[m - 1] + " de " + y) + "</span></div>";
@@ -202,7 +205,15 @@ export function criarBarbeiros(ctx) {
       ? '<div class="dados">' + dado("Unidades", num(pq)) + dado("Valor vendido", valorProtegido(eur(pv))) + dado("Comissão estimada", valorProtegido(eur((pv * pc) / 100)), num(pc) + "% do valor vendido") +
         (pos ? dado("Na tua loja", pos.posicao + ".º", "em " + pos.vendedores + (pos.vendedores === 1 ? " barbeiro que vendeu" : " barbeiros que venderam")) : "") + "</div>"
       : '<p class="muted">Ainda não tens produtos vendidos este mês. Cada produto que vendes ao balcão conta para a tua comissão.</p>') + "</section>";
-    h += '<p class="nota-tab">A média da loja é calculada com todos os barbeiros que tiveram serviços neste mês, sem nomes. As metas e os prémios aparecem aqui quando a direção os definir.</p>';
+    // escalão do mês, pelas entradas de serviços
+    const esc0 = B.esc && B.esc.premios_aprovados_em ? escalaoDe(val, B.esc.escaloes) : null;
+    if (esc0) {
+      h += '<section class="cartao-sec"><h3>O teu escalão este mês</h3><div class="dados">' +
+        dado("Escalão", esc0.atual ? esc(esc0.atual.nivel) + " · " + num(esc0.atual.pct) + "%" : "—", "pelas entradas de serviços do mês") +
+        (esc0.prox ? dado("Para o seguinte", valorProtegido(eur(esc0.prox.min - val)), "a partir de " + eur(esc0.prox.min) + ": " + esc(esc0.prox.nivel) + " · " + num(esc0.prox.pct) + "%") : dado("Para o seguinte", "—", "estás no escalão mais alto")) +
+        '</div><p>Sujeito às condições definidas pela direção (pontualidade, procedimentos, agenda e qualidade). Não se aplica a quem tem a cadeira em regime de cedência de espaço. Vê tudo em <a href="#regras">Regras e prémios</a>.</p></section>';
+    }
+    h += '<p class="nota-tab">A média da loja é calculada com todos os barbeiros que tiveram serviços neste mês, sem nomes.' + (esc0 ? "" : " As metas e os prémios aparecem aqui quando a direção os aprovar.") + "</p>";
     return h;
   }
 
@@ -250,7 +261,7 @@ export function criarBarbeiros(ctx) {
     if (v) v.textContent = eur(r.entradas.reduce((s, x) => s + (+x.valor || 0), 0));
     return true;
   }
-  function reiniciar() { Object.assign(B, { lojas: {}, lendo: "", rascunho: null, meus: null, aGuardar: false, comissao: undefined }); }
+  function reiniciar() { Object.assign(B, { lojas: {}, lendo: "", rascunho: null, meus: null, aGuardar: false, comissao: undefined, esc: undefined }); }
   const podeCaixa = (lojas) => eGestor(S.eu) || lojas.some((l) => l.responsavel_id === S.eu?.id);
 
   return { vistaCaixa, vistaNumeros, visivelNumeros, podeCaixa, clique, mudar, escrever, reiniciar };

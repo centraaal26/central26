@@ -70,7 +70,7 @@ export function criarDia(ctx) {
         (consent ? '<small class="muted">Consentimento registado a ' + esc(new Date(f.consentimento_em).toLocaleDateString("pt-PT")) + "</small>" : "") +
         '<textarea id="dia-sens-' + id + '" rows="2" maxlength="1000" placeholder="Só depois do consentimento"' + (consent ? "" : " disabled") + ">" + val("sens" + id, f?.sensiveis) + "</textarea></div>";
     } else h += '<p class="muted">Esta marcação não tem cliente associado no Booknetic, por isso não há ficha.</p>';
-    h += '<div class="acts"><button class="btn pri" data-acao="dia-guardar" data-id="' + id + '">' + I.check + "Guardar</button></div></div></li>";
+    h += '<div class="acts"><button class="btn pri" data-acao="dia-guardar" data-id="' + id + '">' + '<svg class="i" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>Guardar</button></div></div></li>';
     return h;
   }
 

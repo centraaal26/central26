@@ -241,6 +241,81 @@ export function criarDemo() {
         },
       };
     })(),
+    // Regras e prémios (exemplo): folhas mensais fictícias, sem nomes reais
+    regras: (() => {
+      const LJ = [["morro", "Jardim do Morro"], ["santo-ovidio", "Santo Ovídio"], ["porto", "Porto"], ["arcozelo", "Arcozelo"], ["madalena", "Madalena"]].map(([id, nome]) => ({ id, nome, responsavel_id: id === "madalena" ? "p-loja" : null }));
+      const cfg = { id: 1, metas: {}, premios_aprovados_em: null, premios_aprovados_por: null, regulamento_publicado_em: null, regulamento_publicado_por: null,
+        escaloes: [{ nivel: "Base", min: 0, pct: 30 }, { nivel: "Base", min: 2500, pct: 35 }, { nivel: "Objetivo", min: 3000, pct: 40 }, { nivel: "Objetivo", min: 3500, pct: 45 }, { nivel: "Objetivo", min: 4000, pct: 47.5 },
+          { nivel: "Excelência", min: 4500, pct: 50 }, { nivel: "Excelência", min: 5000, pct: 52.5 }, { nivel: "Excelência", min: 5500, pct: 55 }, { nivel: "Elite", min: 6000, pct: 57.5 }, { nivel: "Elite", min: 6500, pct: 60 }],
+        coletivo: [{ nivel: "Base", crescimento: 10, pct: 1 }, { nivel: "Objetivo", crescimento: 15, pct: 1.25 }, { nivel: "Excelência", crescimento: 20, pct: 1.5 }, { nivel: "Elite", crescimento: 25, pct: 2 }],
+        gates: ["Pontualidade e assiduidade (registo e controlo)", "Cumprimento de procedimentos (higiene, atendimento, imagem)", "Agenda e comunicação (sem falhas nem reincidências)", "Qualidade auditada (cliente, equipa, gestão)"],
+        checklist: { abertura: ["Verificar a higiene, os consumíveis e as estações", "Reunião rápida com a equipa: agenda, metas e prioridades do dia", "Conferir a caixa inicial e os meios de pagamento", "Confirmar a equipa e a distribuição por cadeira"],
+          fecho: ["Conferir a caixa final e registar a leitura de caixa na Central", "Registar as diferenças de caixa, com evidência", "Limpeza final e esterilização das ferramentas", "Verificar o stock crítico e o que é preciso encomendar"] },
+        descontos: { produto_pct: 10, produto_max: 15 },
+        regulamento: { versao: "1.0", texto: "## Regras de base\n- Chegar 10 minutos antes para preparar a estação e ver a agenda.\n- Telemóvel pessoal só nas pausas.\n## Higiene e segurança\n- Esterilizar as ferramentas entre clientes e no fecho.\n## Descontos\n- Produto: o responsável da loja pode autorizar até 10% (máximo 15 €), com o motivo registado." } };
+      const w = { checklists: [], descontos: [], reclamacoes: [], aceit: [] };
+      // folhas mensais fictícias: 15 meses, 3 barbeiros de exemplo por loja
+      const fin = [], stats = [], hoje = new Date(); let seed = 11; const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+      const FOLHA = { morro: "Avenida", "santo-ovidio": "Santo Ovídio", porto: "Porto", arcozelo: "Arcozelo", madalena: "Madalena" };
+      for (let k = 16; k >= 2; k--) {
+        const d = new Date(hoje.getFullYear(), hoje.getMonth() - k, 1), mes = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+        LJ.forEach((l, li) => {
+          let cli = 0;
+          for (let b = 0; b < 3; b++) {
+            const cab = Math.round(70 + r() * 90 + li * 8), bar = Math.round(r() * 8), comb = Math.round(25 + r() * 45);
+            fin.push({ mes, loja: FOLHA[l.id], barbeiro: "Barbeiro " + "ABCDEFGHIJKLMNO"[li * 3 + b] + " (exemplo)", cabelos: cab, barbas: bar, combos: comb, valor_total: Math.round(cab * 13 + bar * 8 + comb * 19 + k * 20) });
+            cli += cab + comb;
+          }
+          const marc = Math.round(cli * 1.08); stats.push({ mes, loja: l.nome, marcacoes: marc, canceladas: Math.round(marc * (0.04 + r() * 0.05)), clientes: Math.round(cli * 0.8), novos: Math.round(cli * (0.12 + r() * 0.1)) });
+        });
+      }
+      const gestor = () => eGestor(eu()), resp = (loja) => gestor() || LJ.some((l) => l.id === loja && l.responsavel_id === euId);
+      return {
+        async lojas() { return structuredClone(LJ); },
+        async carregar() { return structuredClone({ regras: cfg, lojas: LJ, aceitacoes: gestor() ? w.aceit : w.aceit.filter((a) => a.perfil_id === euId) }); },
+        async escaloes() { return { escaloes: structuredClone(cfg.escaloes), premios_aprovados_em: cfg.premios_aprovados_em }; },
+        async guardar(c) {
+          if (!gestor()) throw new Error("Sem permissão.");
+          const mudouP = ["escaloes", "coletivo", "gates", "metas"].some((k) => k in c && JSON.stringify(c[k]) !== JSON.stringify(cfg[k]));
+          if (c.regulamento && cfg.regulamento_publicado_em && c.regulamento.versao === cfg.regulamento.versao && c.regulamento.texto !== cfg.regulamento.texto) throw new Error("O regulamento já foi publicado: para mudar o texto, dá-lhe uma versão nova.");
+          const mudouR = c.regulamento && JSON.stringify(c.regulamento) !== JSON.stringify(cfg.regulamento);
+          Object.assign(cfg, c);
+          if (mudouP && !("premios_aprovados_em" in c)) cfg.premios_aprovados_em = null;
+          if (mudouR) cfg.regulamento_publicado_em = null;
+          if (c.premios_aprovados_em) cfg.premios_aprovados_por = euId;
+          if (c.regulamento_publicado_em) cfg.regulamento_publicado_por = euId;
+          return structuredClone(cfg);
+        },
+        async painel() { if (!gestor()) throw new Error("Sem permissão."); return structuredClone({ fin, stats, cadeiras: [] }); },
+        async checklists(loja, desde) { return structuredClone(w.checklists.filter((x) => x.loja_id === loja && x.dia >= desde)); },
+        async guardarChecklist(o) {
+          if (!resp(o.loja_id)) throw new Error("Sem permissão.");
+          const x = { ...o, feito_por: euId, atualizado_em: agora() }; w.checklists = w.checklists.filter((y) => !(y.loja_id === o.loja_id && y.dia === o.dia && y.tipo === o.tipo)).concat(x); return structuredClone(x);
+        },
+        descontos: {
+          async listar(loja) { return structuredClone(w.descontos.filter((x) => x.loja_id === loja)); },
+          async criar(o) {
+            if (!resp(o.loja_id)) throw new Error("Sem permissão.");
+            const fora = !(o.tipo === "produto" && o.desconto <= (o.valor * cfg.descontos.produto_pct) / 100 && o.desconto <= cfg.descontos.produto_max);
+            const x = { id: uid(), ...o, fora_regra: fora, admin_em: null, admin_por: null, registado_por: euId, criado_em: agora() }; w.descontos.unshift(x); return structuredClone(x);
+          },
+          async autorizar(id) { if (!gestor()) throw new Error("Sem permissão."); const x = w.descontos.find((y) => y.id === id); Object.assign(x, { admin_em: agora(), admin_por: euId }); return structuredClone(x); },
+        },
+        reclamacoes: {
+          async listar() { return structuredClone(w.reclamacoes.filter((x) => resp(x.loja_id) || x.registado_por === euId)); },
+          async criar(o) { const x = { id: uid(), ...o, acao: "", prazo: null, compensacao: "", seguimento: "", resultado: "", estado: "aberta", registado_por: euId, criado_em: agora() }; w.reclamacoes.unshift(x); return structuredClone(x); },
+          async atualizar(id, c) {
+            const x = w.reclamacoes.find((y) => y.id === id); if (!x || !resp(x.loja_id)) throw new Error("Sem permissão.");
+            if (c.estado === "encerrada" && !String(c.resultado || "").trim()) throw new Error("Para encerrar, escreve o resultado.");
+            Object.assign(x, c); return structuredClone(x);
+          },
+        },
+        async aceitar(versao) {
+          if (!cfg.regulamento_publicado_em || versao !== cfg.regulamento.versao) throw new Error("Esta versão não está publicada.");
+          const a = { perfil_id: euId, versao, aceite_em: agora() }; w.aceit.push(a); return structuredClone(a);
+        },
+      };
+    })(),
     // Loja online (exemplo): vendas fictícias do site, sem ligação real
     woo: (() => {
       let w = null;

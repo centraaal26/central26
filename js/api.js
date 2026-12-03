@@ -526,6 +526,41 @@ export function criarApi() {
       },
       async meus(de, ate) { return ok(await sb.rpc("bar_meus_numeros", { p_de: de, p_ate: ate })); },
     },
+    // Regras e prémios das barbearias (script 47)
+    regras: {
+      async lojas() { return ok(await sb.from("loj_lojas").select("id, nome, responsavel_id").order("ordem")); },
+      async carregar() {
+        const [r, l, a] = await Promise.all([
+          sb.from("bar_regras").select("*").eq("id", 1).single(),
+          sb.from("loj_lojas").select("id, nome, responsavel_id").order("ordem"),
+          sb.from("bar_aceitacoes").select("*"),
+        ]);
+        return { regras: ok(r), lojas: ok(l), aceitacoes: ok(a) };
+      },
+      async escaloes() { return ok(await sb.from("bar_regras").select("escaloes, premios_aprovados_em").eq("id", 1).maybeSingle()); },
+      async guardar(campos) { return ok(await sb.from("bar_regras").update(campos).eq("id", 1).select().single()); },
+      async painel() {
+        const [fin, stats, cad] = await Promise.all([
+          todas(() => sb.from("fin_barbeiros").select("mes, loja, barbeiro, cabelos, barbas, combos, valor_total").order("mes")),
+          todas(() => sb.from("bar_stats").select("mes, loja, marcacoes, canceladas, clientes, novos").eq("nivel", "loja").order("mes")),
+          sb.from("loj_cadeiras").select("nome").eq("ativo", true),
+        ]);
+        return { fin, stats, cadeiras: cad.error ? [] : cad.data };
+      },
+      async checklists(loja, desde) { return ok(await sb.from("bar_checklists").select("*").eq("loja_id", loja).gte("dia", desde).order("dia", { ascending: false })); },
+      async guardarChecklist(o) { return ok(await sb.from("bar_checklists").upsert(o, { onConflict: "loja_id,dia,tipo" }).select().single()); },
+      descontos: {
+        async listar(loja) { return ok(await sb.from("bar_descontos").select("*").eq("loja_id", loja).order("criado_em", { ascending: false }).limit(50)); },
+        async criar(o) { return ok(await sb.from("bar_descontos").insert(o).select().single()); },
+        async autorizar(id) { return ok(await sb.from("bar_descontos").update({ admin_em: new Date().toISOString() }).eq("id", id).select().single()); },
+      },
+      reclamacoes: {
+        async listar() { return ok(await sb.from("bar_reclamacoes").select("*").order("ocorreu_em", { ascending: false }).limit(200)); },
+        async criar(o) { return ok(await sb.from("bar_reclamacoes").insert(o).select().single()); },
+        async atualizar(id, campos) { return ok(await sb.from("bar_reclamacoes").update(campos).eq("id", id).select().single()); },
+      },
+      async aceitar(versao) { return ok(await sb.from("bar_aceitacoes").insert({ versao }).select().single()); },
+    },
     // Loja online da TwentySix (script 33 e função «woo»)
     woo: {
       async carregar() {

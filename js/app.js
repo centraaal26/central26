@@ -18,6 +18,7 @@ import { criarBarbeiros } from "./barbeiros.js";
 import { criarAvaliacao } from "./avaliacao.js";
 import { criarArquivo } from "./arquivo.js";
 import { criarRegras } from "./regras.js";
+import { verificarMudanca } from "./mudanca.js";
 import { criarDia } from "./dia.js";
 import { criarCredito } from "./credito.js";
 import { criarSemaforo } from "./semaforo.js";
@@ -220,6 +221,7 @@ async function carregarFotos() {
 
 /* ============================== Arranque e sessão ============================== */
 async function arrancar() {
+  verificarMudanca();
   if ("serviceWorker" in navigator) {
     const tinha = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register("sw.js").then((reg) => {

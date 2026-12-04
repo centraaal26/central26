@@ -429,6 +429,19 @@ Automática para as contas do departamento Barbearias (nunca para a direção). 
 - **Reclamações**: qualquer pessoa das barbearias regista; o responsável da loja e a direção tratam o seguimento. Para encerrar, é preciso escrever o resultado.
 - **Regulamento**: a direção revê e publica; cada pessoa das barbearias lê e aceita, e a direção vê quem já aceitou. Uma versão publicada não muda de texto: alterar o texto exige uma versão nova. A disciplina (atrasos, faltas e ocorrências) não entrou, à espera da decisão da direção e do advogado sobre os barbeiros em cedência de espaço.
 
+### 3z-q. Mudança de endereço (endereço próprio)
+Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço próprio fecham as duas verificações de cabeçalhos do relatório de segurança (`_headers`: frame-ancestors, X-Frame-Options, nosniff, HSTS).
+1. **Alojamento:** Cloudflare Pages (gratuito) ligado a este repositório, sem passo de compilação e com a pasta raiz como saída. A ligação ao GitHub e a conta Cloudflare são autorizadas pela direção. O ficheiro `_headers` é lido automaticamente.
+2. **Endereço:** em Cloudflare Pages → Custom domains, juntar o subdomínio escolhido. No DNS do domínio (Hostinger), criar o registo CNAME indicado. Não é preciso mudar o DNS de sítio.
+3. **Supabase:**
+   - Authentication → URL Configuration: Site URL e Redirect URLs com o endereço novo, mantendo o antigo enquanto houver quem o use;
+   - segredo `APP_URL` com o endereço novo (links do relatório mensal e das notificações).
+4. **Ponte:** em `js/config.js`, preencher `NOVO_ENDERECO` e publicar. A cópia antiga passa a abrir o endereço novo, mas só depois de enviar as alterações feitas sem rede. Até lá, mostra um aviso.
+5. **Pessoas:** no endereço novo, cada pessoa entra outra vez com a sua conta, reinstala a app no telemóvel e volta a ligar as notificações. O armazenamento do browser é por endereço. Convém fazer isto antes de entregar a Central aos barbeiros.
+6. **Verificar:**
+   - o relatório do Manus com o endereço novo;
+   - o login, as notificações e a app instalada no telemóvel.
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

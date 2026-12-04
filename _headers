@@ -1,0 +1,11 @@
+# Cabeçalhos de segurança para o endereço próprio (Cloudflare Pages ou Netlify lêem este ficheiro;
+# o GitHub Pages ignora-o). Fecham as verificações «frame-ancestors / X-Frame-Options» e «nosniff».
+/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+
+/sw.js
+  Cache-Control: no-cache

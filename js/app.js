@@ -1,4 +1,5 @@
 // Central 26 — aplicação
+import "./moldura.js";
 import {
   MARCAS, MARCA, FREQS, FREQ, ESTADOS, PRIORIDADES, PAPEIS, DIA, MES_L, cap, ymd, periodo, inicioPeriodo, rotuloPeriodo,
   rotuloPrazo, dataLonga, haQuanto, estadoAtual, concluida, itensChecklist, emAtraso, ordenar, eGestor, podeAtribuirA,

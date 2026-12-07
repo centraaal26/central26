@@ -121,6 +121,18 @@ export function criarDemo() {
     aoMudarSessao() { /* sem eventos externos */ },
     async entrar(id) { if (!db.perfis.find((p) => p.id === id)) throw new Error("Escolhe uma pessoa."); euId = id; try { localStorage.setItem(CHAVE_EU, id); } catch { /* */ } },
     async sair() { euId = null; try { localStorage.removeItem(CHAVE_EU); } catch { /* */ } },
+    // verificação em 2 passos de exemplo: só com «?demo&mfa» no endereço (para ver os ecrãs); código 123456
+    demoMfa: /[?&]mfa\b/.test(location.search),
+    mfa: (() => {
+      let ok = false, fator = null;
+      const qr = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/>' +
+        [...Array(21 * 21)].map((_, i) => { const x = i % 21, y = (i / 21) | 0, canto = (x < 7 || x > 13) && y < 7 || x < 7 && y > 13; const v = canto ? (Math.max(Math.abs((x % 14) - 3), Math.abs((y % 14) - 3)) !== 2) : ((x * 7 + y * 13 + x * y) % 3 === 0); return v ? '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>' : ""; }).join("") + "</svg>");
+      return {
+        async nivel() { return { atual: ok ? "aal2" : "aal1", fator }; },
+        async ativar() { return { id: "f-exemplo", qr, segredo: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", uri: "otpauth://totp/Central%2026:exemplo?secret=JBSWY3DPEHPK3PXP&issuer=Central%2026" }; },
+        async verificar(id, codigo) { if (codigo !== "123456") throw new Error("Código errado ou já expirado. Escreve o código que a app mostra agora."); ok = true; fator = id; },
+      };
+    })(),
     async mudarPassword() { const p = eu(); if (p) p.mudar_password = false; gravar(db); },
     async meuPerfil(id) { return db.perfis.find((p) => p.id === id) || null; },
     async nacex(acao, dados) { return ganchos.nacex(acao, dados || {}); },
@@ -286,7 +298,14 @@ export function criarDemo() {
           if (c.regulamento_publicado_em) cfg.regulamento_publicado_por = euId;
           return structuredClone(cfg);
         },
-        async painel() { if (!gestor()) throw new Error("Sem permissão."); return structuredClone({ fin, stats, cadeiras: [] }); },
+        async painel() {
+          if (!gestor()) throw new Error("Sem permissão.");
+          // horas abertas (seg–sáb, 10h–19h) e leituras de caixa de exemplo no último mês das folhas
+          const horas = LJ.flatMap((l) => [1, 2, 3, 4, 5, 6].flatMap((dow) => [10, 11, 12, 13, 14, 15, 16, 17, 18].map((hora) => ({ loja: l.nome, dow, hora }))));
+          const ult = fin[fin.length - 1]?.mes, leituras = ult ? LJ.slice(0, 3).map((l, i) => ({ loja_id: l.id, dia: ult + "-15", entradas: [{ barbeiro: "Exemplo", servico: "Corte", qtd: 40 + i * 5, valor: 520 }, { barbeiro: "Exemplo", servico: "Pomada", tipo: "produto", qtd: 4 + i, valor: 60 }] })) : [];
+          const ocupacao = JSON.stringify({ duracao: 30, postos: { "Jardim do Morro": 4, Madalena: 4, "Santo Ovídio": 2, Porto: 2, Arcozelo: 2 } });
+          return structuredClone({ fin, stats, cadeiras: [], horas, leituras, ocupacao });
+        },
         async checklists(loja, desde) { return structuredClone(w.checklists.filter((x) => x.loja_id === loja && x.dia >= desde)); },
         async guardarChecklist(o) {
           if (!resp(o.loja_id)) throw new Error("Sem permissão.");

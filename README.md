@@ -445,6 +445,15 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
    - o relatório do Manus com o endereço novo;
    - o login, as notificações e a app instalada no telemóvel.
 
+### 3z-r. Verificação em 2 passos dos administradores e página de entrada (v1.52)
+`supabase/49-verificacao-2-passos.sql`. As contas de CEO e de administração passam a entrar em dois passos: palavra-passe, e depois um código de 6 dígitos de uma app de autenticação (Google Authenticator, Microsoft Authenticator ou outra).
+- **Primeira vez:** a Central mostra um código QR. Para ativar a partir do próprio telemóvel, há o link «Abrir na app de autenticação» e a chave para escrever à mão.
+- **Depois:** pede só o código, que se envia sozinho ao sexto dígito. A sessão fica confirmada até a pessoa sair.
+- **Proteção no servidor:** sem o código, a base de dados trata a conta de administrador como uma conta sem acesso (`mfa_ok()` em `meu_papel()` e `meu_departamento()`). Só fica visível o próprio perfil. As funções do servidor que leem o perfil com a chave de serviço também recusam: academy-sincronizar, assistente, booknetic, copia-seguranca, gerir-empregados, prospecao e relatorio-mensal (`aalDe`). As outras contas não mudam.
+- **Telemóvel perdido:** no SQL Editor, `delete from auth.mfa_factors where user_id = (select id from public.perfis where email = '…');` e a pessoa volta a ativar na entrada seguinte.
+- **Página de entrada:** a marca ao lado e o formulário num cartão (empilhados no telemóvel), mostrar e ocultar a palavra-passe, aviso de maiúsculas ligadas, aviso sem rede e o email lembrado (exceto em aparelho partilhado). O mesmo desenho serve a primeira palavra-passe e os passos do código.
+- **Painel do mês:** dividido em «Faturação por loja» e «Clientes e cadeiras». O segundo junta a ocupação das cadeiras (marcações feitas × duração média, a dividir pelas horas habituais de marcações × cadeiras, com as cadeiras definidas em Estatísticas) e os produtos por cada 100 serviços, das leituras de caixa.
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

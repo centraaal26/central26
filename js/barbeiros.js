@@ -13,8 +13,7 @@ const lerNum = (t) => { const s = String(t ?? "").replace(/\s|€/g, "").replace
 const diaPt = (d) => (d ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : "");
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 // produtos vendidos ao balcão (o resto são serviços): pelo nome que aparece na leitura; o responsável confirma ao guardar
-const RE_PRODUTO = /\b(CLAY|MIST|SPARK|FOG|BLAZE|DUST|RIVER|SALT|BOOSTER|BALM|BALSAMO|BÁLSAMO|OIL|OLEO|ÓLEO|SHAMPOO|CHAMPO|CHAMPÔ|HACK|UNITY|XSCALP|POMADA|CERA|LACA|TONIC|TÓNICO|TONICO|AFTER ?SHAVE|PRE ?SHAVE|SHAVE CREAM|PRODUTO|PRODUTOS|REVENDA)\b/;
-const eProduto = (e) => (e?.tipo ? e.tipo === "produto" : RE_PRODUTO.test(String(e?.servico || "").toUpperCase()));
+import { RE_PRODUTO, eProduto } from "./produtos-balcao.js";
 const soma = (l, f) => l.reduce((s, e) => s + (+e[f] || 0), 0);
 
 export function criarBarbeiros(ctx) {

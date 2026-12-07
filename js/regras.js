@@ -7,6 +7,7 @@
 // • Regulamento: a versão publicada pela direção e quem a leu e aceitou.
 // Os valores dos escalões e das metas são os da direção: a Central não inventa metas.
 import { eGestor, ymd, MES_L } from "./dados.js";
+import { eProduto } from "./produtos-balcao.js";
 
 const eur = (v) => (Number(v) || 0).toLocaleString("pt-PT", { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + " €";
 const eur2 = (v) => (Number(v) || 0).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
@@ -136,17 +137,39 @@ export function criarRegras(ctx) {
     const dado = (r, v, nota) => '<div class="dado"><span>' + r + "</span><b>" + v + "</b>" + (nota ? "<small>" + nota + "</small>" : "") + "</div>";
     h += '<div class="dados">' + dado("Faturação das barbearias", eur(tR), tA ? pct(((tR - tA) / tA) * 100) + " que em " + esc(mesNome(mesAntes(mes, 12))) : "sem o mesmo mês do ano anterior") +
       dado("Serviços", num(tS, 0), "cabelos, barbas e combos") + dado("Ticket médio", eur2(tS ? tR / tS : 0), "faturação a dividir pelos serviços") + "</div>";
-    // por loja
+    // por loja: faturação
     const ordem = [...new Set([...(R.lojas || []).map((l) => l.id), ...L.keys()])].filter((k) => L.has(k));
-    h += '<section class="cartao-sec"><h3>Por loja</h3><div class="tabela-scroll"><table class="crm-tabela fin-tab"><thead><tr><th>Loja</th><th class="n">Faturação</th><th class="n">Meta</th><th class="n">Vs. ano anterior</th><th class="n">Serviços</th><th class="n">Ticket médio</th><th class="n">Cabelo · barba · combo</th><th class="n">Cancelamentos</th><th class="n">Clientes que voltaram</th></tr></thead><tbody>' +
+    const nomeK = (k) => esc(k.startsWith("x:") ? k.slice(2) : nomeLoja(k));
+    h += '<section class="cartao-sec"><h3>Faturação por loja</h3><div class="tabela-scroll"><table class="crm-tabela fin-tab"><thead><tr><th>Loja</th><th class="n">Faturação</th><th class="n">Meta</th><th class="n">Vs. ano anterior</th><th class="n">Serviços</th><th class="n">Ticket médio</th></tr></thead><tbody>' +
       ordem.map((k) => {
-        const z = L.get(k), a = A.get(k), s = z.cab + z.bar + z.comb, meta = +cfg.metas?.[k] || 0, b = st.get(k);
+        const z = L.get(k), a = A.get(k), s = z.cab + z.bar + z.comb, meta = +cfg.metas?.[k] || 0;
+        return '<tr><td class="c-nome">' + nomeK(k) + '</td><td class="n">' + eur(z.receita) + '</td><td class="n">' + (meta ? eur(meta) + "<small>" + num((z.receita / meta) * 100, 0) + "% atingido</small>" : '<span class="muted">sem meta</span>') +
+          '</td><td class="n">' + (a ? pct(((z.receita - a.receita) / a.receita) * 100) : "—") + '</td><td class="n">' + num(s, 0) + '</td><td class="n">' + eur2(s ? z.receita / s : 0) + "</td></tr>";
+      }).join("") + "</tbody></table></div></section>";
+    // por loja: clientes e cadeiras
+    const oc = (() => { try { const o = JSON.parse(P.ocupacao || S.config?.bar_ocupacao || "{}"); return { dur: +o.duracao > 0 ? +o.duracao : 30, postos: o.postos || {} }; } catch { return { dur: 30, postos: {} }; } })();
+    const cadeiras = {}; for (const [n, v] of Object.entries(oc.postos)) cadeiras[lojaDe(n)] = (cadeiras[lojaDe(n)] || 0) + (+v || 0);
+    const abertas = {}; for (const x of P.horas || []) (abertas[lojaDe(x.loja)] ||= new Set()).add(x.dow + "|" + x.hora);
+    const [ay, am] = mes.split("-").map(Number), semanas = new Date(ay, am, 0).getDate() / 7;
+    const prod = {}; for (const l of (P.leituras || []).filter((x) => String(x.dia).startsWith(mes))) {
+      const z = (prod[l.loja_id] ||= { p: 0, s: 0 });
+      for (const e of l.entradas || []) { const q = +e.qtd || (+e.valor ? 1 : 0); eProduto(e) ? (z.p += q) : (z.s += q); }
+    }
+    let semCad = false;
+    h += '<section class="cartao-sec"><h3>Clientes e cadeiras</h3><div class="tabela-scroll"><table class="crm-tabela fin-tab"><thead><tr><th>Loja</th><th class="n">Cabelo · barba · combo</th><th class="n">Ocupação</th><th class="n">Cancelamentos</th><th class="n">Clientes que voltaram</th><th class="n">Produtos</th></tr></thead><tbody>' +
+      ordem.map((k) => {
+        const z = L.get(k), s = z.cab + z.bar + z.comb, b = st.get(k), pr = prod[k];
         const mix = s ? Math.round((z.cab / s) * 100) + "% · " + Math.round((z.bar / s) * 100) + "% · " + Math.round((z.comb / s) * 100) + "%" : "—";
-        return "<tr><td class=\"c-nome\">" + esc(k.startsWith("x:") ? k.slice(2) : nomeLoja(k)) + '</td><td class="n">' + eur(z.receita) + '</td><td class="n">' + (meta ? eur(meta) + "<small>" + num((z.receita / meta) * 100, 0) + "% atingido</small>" : '<span class="muted">sem meta</span>') +
-          '</td><td class="n">' + (a ? pct(((z.receita - a.receita) / a.receita) * 100) : "—") + '</td><td class="n">' + num(s, 0) + '</td><td class="n">' + eur2(s ? z.receita / s : 0) + '</td><td class="n">' + mix +
-          '</td><td class="n">' + (b?.marc ? num((b.canc / b.marc) * 100, 1) + "%<small>" + num(b.canc, 0) + " de " + num(b.marc, 0) + "</small>" : "—") +
-          '</td><td class="n">' + (b?.cli ? num(((b.cli - b.novos) / b.cli) * 100, 0) + "%<small>" + num(b.cli - b.novos, 0) + " de " + num(b.cli, 0) + " clientes</small>" : "—") + "</td></tr>";
-      }).join("") + "</tbody></table></div><p class=\"nota-tab\">Clientes que voltaram: clientes do mês no Booknetic que não eram novos. Cancelamentos: marcações canceladas no Booknetic.</p></section>";
+        const cap = (cadeiras[k] || 0) * (abertas[k]?.size || 0) * 60 * semanas, feitas = b ? b.marc - b.canc : 0;
+        if (b && !cap) semCad = true;
+        const ocup = b && cap ? '<td class="n">' + num(Math.min(100, (feitas * oc.dur * 100) / cap), 0) + "%<small>" + num(cadeiras[k], 0) + " cadeiras</small></td>" : '<td class="n">—</td>';
+        return '<tr><td class="c-nome">' + nomeK(k) + '</td><td class="n">' + mix + "</td>" + ocup +
+          '<td class="n">' + (b?.marc ? num((b.canc / b.marc) * 100, 1) + "%<small>" + num(b.canc, 0) + " de " + num(b.marc, 0) + "</small>" : "—") +
+          '</td><td class="n">' + (b?.cli ? num(((b.cli - b.novos) / b.cli) * 100, 0) + "%<small>" + num(b.cli - b.novos, 0) + " de " + num(b.cli, 0) + "</small>" : "—") +
+          '</td><td class="n">' + (pr?.s ? num((pr.p / pr.s) * 100, 0) + "%<small>" + num(pr.p, 0) + " em " + num(pr.s, 0) + "</small>" : '<span class="muted">sem leituras</span>') + "</td></tr>";
+      }).join("") + '</tbody></table></div><p class="nota-tab">Ocupação: marcações feitas no Booknetic × ' + num(oc.dur, 0) + " minutos, a dividir pelas horas em que a loja costuma ter marcações (últimas 12 semanas) × cadeiras." +
+      (semCad ? " Falta o número de cadeiras de alguma loja: define-o em Estatísticas das barbearias." : "") +
+      " Produtos: produtos vendidos por cada 100 serviços, das leituras de caixa; começa a aparecer com o piloto. Clientes que voltaram: clientes do mês que não eram novos.</p></section>";
     // prémio de loja do trimestre
     const C = [...(cfg.coletivo || [])].sort((a, b) => a.crescimento - b.crescimento);
     // o último trimestre completo até ao mês escolhido (com as três folhas nos dois anos)

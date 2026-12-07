@@ -15,6 +15,8 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-segredo",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+// verificação em 2 passos: uma conta de administrador só passa com a sessão confirmada pelo código (aal2)
+const aalDe = (t: string) => { try { const b = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(b + "=".repeat((4 - b.length % 4) % 4))).aal || ""; } catch { return ""; } };
 const json = (corpo: unknown, estado = 200) => new Response(JSON.stringify(corpo), { status: estado, headers: { ...cors, "Content-Type": "application/json" } });
 const URL_SB = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(URL_SB, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -544,6 +546,7 @@ Deno.serve(async (req) => {
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: sessao } = await admin.auth.getUser(token);
     if (!sessao?.user) return json({ erro: "A sessão expirou. Volta a entrar." }, 401);
+    if (aalDe(token) !== "aal2") { const { data: pp } = await admin.from("perfis").select("papel").eq("id", sessao.user.id).maybeSingle(); if (["ceo", "admin"].includes(pp?.papel || "")) return json({ erro: "Confirma primeiro o código da verificação em 2 passos: sai e volta a entrar na Central." }, 403); }
     const sb = createClient(URL_SB, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + token } }, auth: { persistSession: false, autoRefreshToken: false } });
     const { data: aprova } = await sb.rpc("pode_aprovar_prs");
     if (!aprova) return json({ erro: "Só quem aprova a prospeção pode fazer isto." }, 403);

@@ -12,6 +12,9 @@ const TRADUCOES = [
   [/Failed to fetch|NetworkError|Load failed/i, "Sem ligação à internet. Verifica a rede e tenta outra vez."],
   [/JWT expired|session.*(missing|expired)/i, "A sessão expirou. Volta a entrar."],
   [/row-level security|permission denied/i, "Não tens permissão para fazer esta alteração."],
+  [/Invalid TOTP|invalid.*code|mfa_verification_failed|code.*(expired|invalid)/i, "Código errado ou já expirado. Escreve o código que a app mostra agora."],
+  [/too many|rate limit|over_request_rate_limit/i, "Demasiadas tentativas. Espera um minuto e tenta outra vez."],
+  [/mfa_factor_name_conflict|friendly name/i, "Já existe uma verificação a meio. Sai e volta a entrar para recomeçar."],
 ];
 function erroPt(e) {
   const m = (e && (e.message || e.error_description || e.msg)) || String(e || "");
@@ -79,6 +82,23 @@ export function criarApi() {
     aoMudarSessao(cb) { sb.auth.onAuthStateChange((ev, s) => cb(ev, s?.user || null)); },
     async entrar(email, password) { ok(await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })); },
     async sair() { await sb.auth.signOut(); },
+    // verificação em 2 passos (administradores): código de 6 dígitos de uma app de autenticação
+    mfa: {
+      async nivel() {
+        const [n, f] = await Promise.all([sb.auth.mfa.getAuthenticatorAssuranceLevel(), sb.auth.mfa.listFactors()]);
+        if (n.error) throw erroPt(n.error); if (f.error) throw erroPt(f.error);
+        const ativos = (f.data?.totp || []).filter((x) => x.status === "verified");
+        return { atual: n.data.currentLevel, fator: ativos[0]?.id || null };
+      },
+      async ativar() {
+        const l = await sb.auth.mfa.listFactors();
+        for (const x of (l.data?.all || []).filter((y) => y.status === "unverified")) await sb.auth.mfa.unenroll({ factorId: x.id });
+        const { data, error } = await sb.auth.mfa.enroll({ factorType: "totp", issuer: "Central 26", friendlyName: "Telemóvel " + new Date().toISOString().slice(0, 16) });
+        if (error) throw erroPt(error);
+        return { id: data.id, qr: data.totp.qr_code, segredo: data.totp.secret, uri: data.totp.uri };
+      },
+      async verificar(factorId, codigo) { const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: codigo }); if (error) throw erroPt(error); },
+    },
     async mudarPassword(password) { ok(await sb.auth.updateUser({ password })); ok(await sb.rpc("password_mudada")); },
 
     async meuPerfil(id) { return ok(await sb.from("perfis").select("*").eq("id", id).maybeSingle()); },
@@ -540,12 +560,15 @@ export function criarApi() {
       async escaloes() { return ok(await sb.from("bar_regras").select("escaloes, premios_aprovados_em").eq("id", 1).maybeSingle()); },
       async guardar(campos) { return ok(await sb.from("bar_regras").update(campos).eq("id", 1).select().single()); },
       async painel() {
-        const [fin, stats, cad] = await Promise.all([
+        const desde = new Date(new Date().getFullYear() - 1, 0, 1).toISOString().slice(0, 10);
+        const [fin, stats, cad, horas, leituras] = await Promise.all([
           todas(() => sb.from("fin_barbeiros").select("mes, loja, barbeiro, cabelos, barbas, combos, valor_total").order("mes")),
           todas(() => sb.from("bar_stats").select("mes, loja, marcacoes, canceladas, clientes, novos").eq("nivel", "loja").order("mes")),
           sb.from("loj_cadeiras").select("nome").eq("ativo", true),
+          todas(() => sb.from("bar_horas").select("loja, dow, hora").order("loja")),
+          todas(() => sb.from("bar_leituras").select("loja_id, dia, entradas").gte("dia", desde).order("dia")),
         ]);
-        return { fin, stats, cadeiras: cad.error ? [] : cad.data };
+        return { fin, stats, cadeiras: cad.error ? [] : cad.data, horas, leituras };
       },
       async checklists(loja, desde) { return ok(await sb.from("bar_checklists").select("*").eq("loja_id", loja).gte("dia", desde).order("dia", { ascending: false })); },
       async guardarChecklist(o) { return ok(await sb.from("bar_checklists").upsert(o, { onConflict: "loja_id,dia,tipo" }).select().single()); },

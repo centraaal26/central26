@@ -49,7 +49,7 @@ const api = DEMO ? (await import("./demo.js")).criarDemo() : (await import("./ap
 
 /* ============================== Estado ============================== */
 const S = {
-  fase: "a-carregar", // a-carregar | entrar | mudar-password | sem-perfil | app
+  fase: "a-carregar", // a-carregar | entrar | mudar-password | mfa | sem-perfil | app
   user: null, eu: null,
   perfis: {}, deps: {}, tarefas: {}, notifs: [], atividade: [], config: {}, fotos: {}, prefs: null,
   rota: "inicio", param: null,
@@ -269,6 +269,11 @@ async function entrarNaApp(u) {
   if (!eu || !eu.ativo) { S.fase = "sem-perfil"; render(); return; }
   S.eu = eu;
   if (eu.mudar_password && api.modo !== "demo") { S.fase = "mudar-password"; render(); return; }
+  // administradores: verificação em 2 passos (a base de dados também não lhes mostra nada sem ela)
+  if (eGestor(eu) && (api.modo !== "demo" || api.demoMfa)) {
+    const n = await api.mfa.nivel();
+    if (n.atual !== "aal2") { S.mfa = { passo: n.fator ? "codigo" : "ativar", fator: n.fator }; S.erroEntrada = ""; S.fase = "mfa"; render(); return; }
+  }
   S.fase = "app";
   render();
   await recarregar();
@@ -489,12 +494,13 @@ function lerRota(desenhar = true) {
 function render() {
   const ae = document.activeElement, aid = ae && ae.id, sel = ae && "selectionStart" in ae ? [ae.selectionStart, ae.selectionEnd] : null;
   const app = $("#app");
-  if (S.fase === "a-carregar") app.innerHTML = '<div class="entrada"><div class="cartao-entrada">' + marcaEntrada() + '<p class="nota-entrada">A abrir…</p></div></div>';
+  if (S.fase === "a-carregar") app.innerHTML = cascaEntrada('<div class="cartao-entrada"><p class="nota-entrada">A abrir…</p></div>');
   else if (S.fase === "entrar") app.innerHTML = vistaEntrar();
+  else if (S.fase === "mfa") app.innerHTML = cascaEntrada(vistaMfa());
   else if (S.fase === "mudar-password") app.innerHTML = vistaMudarPassword();
   else if (S.fase === "sem-perfil") app.innerHTML = vistaSemPerfil();
   else app.innerHTML = vistaApp();
-  sincronizarProtecao(["a-carregar", "entrar", "mudar-password", "sem-perfil"].includes(S.fase) ? null : S.eu); // contas dos barbeiros
+  sincronizarProtecao(["a-carregar", "entrar", "mudar-password", "sem-perfil", "mfa"].includes(S.fase) ? null : S.eu); // contas dos barbeiros
   renderPainel();
   ajustarEcra(app);
   if (pesquisaAtiva?.aberta()) pesquisaAtiva.atualizar();
@@ -582,43 +588,81 @@ function marcaEntrada() {
   return '<div class="marca-entrada"><span class="nome">Central <b>26</b></span><span class="sub">Grupo TwentySix · espaço de trabalho interno</span></div>';
 }
 
-function vistaEntrar() {
+// moldura das páginas de entrada: a marca ao lado (em cima no telemóvel) e o formulário
+function cascaEntrada(corpo) {
   const logos = '<div class="logos-entrada">' + MARCAS.filter((m) => m.logo).map((m) => '<img src="' + m.logo + '" alt="' + esc(m.nome) + '">').join("") + "</div>";
+  return '<div class="entrada"><div class="entrada-grelha"><aside class="entrada-lado">' + marcaEntrada() +
+    '<p class="entrada-tese">Tarefas, lojas, encomendas e números do grupo, num só sítio.</p>' + logos + "</aside>" +
+    '<div class="entrada-form">' + corpo + '<p class="entrada-rodape">Central 26 · versão ' + VERSAO + (api.modo === "demo" ? " · demonstração" : "") + "</p></div></div></div>";
+}
+const emailGuardado = () => { try { return aparelhoPartilhado() ? "" : localStorage.getItem("central26-email") || ""; } catch { return ""; } };
+
+function vistaEntrar() {
   if (api.modo === "demo") {
-    return '<div class="entrada"><div class="cartao-entrada">' + marcaEntrada() +
-      '<div class="aviso" style="background:rgba(229,184,101,.14);color:#E5B865">Modo de demonstração. Os dados ficam só neste aparelho e não tocam na base de dados real.</div>' +
+    return cascaEntrada('<div class="cartao-entrada"><div class="entrada-titulo"><h1>Entrar</h1><p>Modo de demonstração: os dados ficam só neste aparelho e não tocam na base de dados real.</p></div>' +
       '<p class="nota-entrada">Entra como:</p><div class="pessoas-demo">' +
       api.pessoas().map((p) => '<button data-acao="demo-entrar" data-id="' + p.id + '"><span class="av">' + esc(iniciais(p.nome)) + '</span><span>' + esc(p.nome) + "<small>" + esc(PAPEIS[p.papel]) + " · " + esc(p.cargo) + "</small></span></button>").join("") +
-      "</div>" + logos + "</div></div>";
+      "</div></div>");
   }
-  return '<div class="entrada"><form class="cartao-entrada" id="form-entrar" novalidate>' + marcaEntrada() +
+  return cascaEntrada('<form class="cartao-entrada" id="form-entrar" novalidate><div class="entrada-titulo"><h1>Entrar</h1><p>Usa o email e a palavra-passe da tua conta.</p></div>' +
+    (navigator.onLine === false ? '<div class="aviso-entrada" role="status">Estás sem rede. Para entrar é preciso ligação à internet.</div>' : "") +
     (S.erroEntrada ? '<div class="erro-entrada" role="alert">' + esc(S.erroEntrada) + "</div>" : "") +
     '<div class="form-entrada">' +
-    '<label>Email<input id="e-email" type="email" autocomplete="username" inputmode="email" required></label>' +
-    '<label>Palavra-passe<input id="e-pass" type="password" autocomplete="current-password" required></label>' +
+    '<label>Email<input id="e-email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required value="' + esc(emailGuardado()) + '"></label>' +
+    '<label>Palavra-passe<span class="campo-pass"><input id="e-pass" type="password" autocomplete="current-password" required>' +
+    '<button type="button" class="ver-pass" data-acao="e-ver" aria-pressed="false" aria-label="Mostrar a palavra-passe">Mostrar</button></span></label>' +
+    '<p class="caps-entrada" id="e-caps" hidden>As maiúsculas estão ligadas.</p>' +
     '<label class="chk-entrada"><input id="e-partilhado" type="checkbox"' + (aparelhoPartilhado() ? " checked" : "") + '> Aparelho partilhado: não guardar dados nem a sessão neste aparelho</label>' +
     '<button class="btn" type="submit"' + (S.aEntrar ? " disabled" : "") + ">" + (S.aEntrar ? "A entrar…" : "Entrar") + "</button>" +
-    '<p class="nota-entrada">Esqueceste-te da palavra-passe? Pede ao Samuel ou ao CEO para a repor na página Equipa.</p>' +
-    "</div>" + logos + "</form></div>";
+    '<p class="nota-entrada">Esqueceste-te da palavra-passe? Pede à direção para a repor na página Equipa.</p>' +
+    "</div></form>");
+}
+
+// verificação em 2 passos dos administradores: ativar (código QR) ou confirmar o código
+function vistaMfa() {
+  const M = S.mfa || {}, nome = S.eu?.nome?.split(" ")[0] || "", ativar = M.passo === "ativar";
+  let h = '<form class="cartao-entrada" id="form-mfa" novalidate><div class="entrada-titulo"><span class="passo-entrada">Passo 2 de 2</span><h1>' +
+    (ativar ? "Ativar a verificação em 2 passos" : "Código de verificação") + "</h1>" +
+    (ativar ? "<p>" + esc(nome) + ", como administrador vês tudo na Central. Para a proteger, a entrada passa a pedir também um código do teu telemóvel. É só desta vez que o configuras.</p>"
+      : "<p>Abre a app de autenticação no telemóvel e escreve o código de 6 dígitos da Central 26.</p>") + "</div>";
+  if (ativar && !M.qr) {
+    if (!M.aPreparar && !S.erroEntrada) prepararMfa();
+    return h + (S.erroEntrada ? '<div class="erro-entrada" role="alert">' + esc(S.erroEntrada) + '</div><div class="form-entrada"><button class="btn" type="button" data-acao="m-repetir">Tentar outra vez</button><button class="btn-ghost-entrada" type="button" data-acao="sair">Sair</button></div>'
+      : '<p class="nota-entrada">A preparar o código…</p>') + "</form>";
+  }
+  if (ativar) {
+    h += '<ol class="passos-mfa"><li>Instala no telemóvel uma app de autenticação: Google Authenticator, Microsoft Authenticator ou outra.</li><li>Na app, escolhe adicionar uma conta e lê este código QR.</li><li>Escreve aqui o código de 6 dígitos que a app mostra.</li></ol>' +
+      '<div class="qr-mfa"><img src="' + esc(M.qr) + '" alt="Código QR para a app de autenticação" width="176" height="176"></div>' +
+      '<details class="segredo-mfa"><summary>Estou no telemóvel ou não consigo ler o código</summary><p><a href="' + esc(M.uri) + '">Abrir na app de autenticação</a>, ou escreve esta chave na app:</p><code>' + esc(String(M.segredo || "").replace(/(.{4})/g, "$1 ").trim()) + "</code></details>";
+  }
+  return h + (S.erroEntrada ? '<div class="erro-entrada" role="alert">' + esc(S.erroEntrada) + "</div>" : "") +
+    '<div class="form-entrada"><label>Código de 6 dígitos<input id="m-codigo" class="codigo-mfa" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" required></label>' +
+    '<button class="btn" type="submit"' + (S.aEntrar ? " disabled" : "") + ">" + (S.aEntrar ? "A confirmar…" : ativar ? "Ativar e entrar" : "Confirmar e entrar") + "</button>" +
+    (ativar ? "" : '<p class="nota-entrada">Perdeste o telemóvel ou mudaste de telemóvel? Pede ao Departamento Tecnológico para repor a tua verificação.</p>') +
+    '<button class="btn-ghost-entrada" type="button" data-acao="sair">Sair</button></div></form>';
+}
+function prepararMfa() {
+  S.mfa.aPreparar = true;
+  api.mfa.ativar().then((r) => { Object.assign(S.mfa, r); }).catch((e) => { S.erroEntrada = e.message; }).finally(() => { if (S.mfa) S.mfa.aPreparar = false; render(); });
 }
 
 function vistaMudarPassword() {
-  return '<div class="entrada"><form class="cartao-entrada" id="form-pass" novalidate>' + marcaEntrada() +
-    '<p class="nota-entrada" style="color:var(--side-ink);font-size:15px">Olá, ' + esc(S.eu?.nome?.split(" ")[0] || "") + '. Antes de começar, escolhe a tua palavra-passe.</p>' +
+  return cascaEntrada('<form class="cartao-entrada" id="form-pass" novalidate>' +
+    '<div class="entrada-titulo"><span class="passo-entrada">Primeira entrada</span><h1>Escolhe a tua palavra-passe</h1><p>Olá, ' + esc(S.eu?.nome?.split(" ")[0] || "") + '. Antes de começar, escolhe uma palavra-passe só tua.</p></div>' +
     (S.erroEntrada ? '<div class="erro-entrada" role="alert">' + esc(S.erroEntrada) + "</div>" : "") +
     '<div class="form-entrada">' +
     '<label>Nova palavra-passe<input id="n-pass" type="password" autocomplete="new-password" minlength="8" required></label>' +
     '<label>Repetir palavra-passe<input id="n-pass2" type="password" autocomplete="new-password" minlength="8" required></label>' +
     '<button class="btn" type="submit"' + (S.aEntrar ? " disabled" : "") + ">" + (S.aEntrar ? "A guardar…" : "Guardar e entrar") + "</button>" +
     '<p class="nota-entrada">Pelo menos 8 caracteres, com letras e números.</p>' +
-    '<button type="button" class="nota-entrada" data-acao="sair" style="text-decoration:underline;align-self:flex-start">Sair</button>' +
-    "</div></form></div>";
+    '<button type="button" class="btn-ghost-entrada" data-acao="sair">Sair</button>' +
+    "</div></form>");
 }
 
 function vistaSemPerfil() {
-  return '<div class="entrada"><div class="cartao-entrada">' + marcaEntrada() +
-    '<div class="erro-entrada">Esta conta não tem acesso à Central 26. Fala com o Samuel ou com o CEO.</div>' +
-    '<div class="form-entrada"><button class="btn" data-acao="sair">Sair</button></div></div></div>';
+  return cascaEntrada('<div class="cartao-entrada"><div class="entrada-titulo"><h1>Sem acesso</h1></div>' +
+    '<div class="erro-entrada">Esta conta não tem acesso à Central 26. Fala com a direção.</div>' +
+    '<div class="form-entrada"><button class="btn" data-acao="sair">Sair</button></div></div>');
 }
 
 /* ---------- moldura da app ---------- */
@@ -1507,6 +1551,13 @@ document.addEventListener("click", async (e) => {
   const chaveTab = marcaAtual || (S.rota === "minhas" ? "minhas" : null);
   switch (acao) {
     case "demo-entrar": await api.entrar(id); S.fase = "a-carregar"; render(); await entrarNaApp(await api.sessao()); break;
+    case "e-ver": {
+      const i = $("#e-pass"); if (!i) break;
+      const ver = i.type === "password"; i.type = ver ? "text" : "password";
+      el.textContent = ver ? "Ocultar" : "Mostrar"; el.setAttribute("aria-pressed", String(ver)); el.setAttribute("aria-label", ver ? "Ocultar a palavra-passe" : "Mostrar a palavra-passe"); i.focus();
+      break;
+    }
+    case "m-repetir": S.erroEntrada = ""; if (S.mfa) { S.mfa.qr = null; S.mfa.aPreparar = false; } render(); break;
     case "demo-repor": api.repor(); await recarregar(); toast("Dados de demonstração repostos."); break;
     case "sair": {
       const pend = estadoRede().porEnviar;
@@ -1608,8 +1659,23 @@ document.addEventListener("submit", async (e) => {
     if (!email || !pass) { S.erroEntrada = "Indica o email e a palavra-passe."; render(); return; }
     definirPartilhado(!!$("#e-partilhado")?.checked);
     S.aEntrar = true; S.erroEntrada = ""; render();
-    try { await api.entrar(email, pass); S.aEntrar = false; S.fase = "a-carregar"; render(); await entrarNaApp(await api.sessao()); }
+    try {
+      await api.entrar(email, pass);
+      try { aparelhoPartilhado() ? localStorage.removeItem("central26-email") : localStorage.setItem("central26-email", email.trim().toLowerCase()); } catch { /* sem armazenamento */ }
+      S.aEntrar = false; S.fase = "a-carregar"; render(); await entrarNaApp(await api.sessao());
+    }
     catch (err) { S.aEntrar = false; S.erroEntrada = err.message; render(); const pe = $("#e-email"); if (pe) pe.value = email; }
+  } else if (f.id === "form-mfa") {
+    const c = ($("#m-codigo")?.value || "").replace(/\D/g, "");
+    if (c.length !== 6) { S.erroEntrada = "O código tem 6 dígitos."; render(); $("#m-codigo")?.focus(); return; }
+    if (S.aEntrar || !S.mfa) return;
+    const ativou = S.mfa.passo === "ativar";
+    S.aEntrar = true; S.erroEntrada = ""; render();
+    try {
+      await api.mfa.verificar(S.mfa.id || S.mfa.fator, c);
+      S.aEntrar = false; S.mfa = null; S.fase = "a-carregar"; render(); await entrarNaApp(S.user);
+      if (ativou) toast("Verificação em 2 passos ativada");
+    } catch (err) { S.aEntrar = false; S.erroEntrada = err.message; render(); $("#m-codigo")?.focus(); }
   } else if (f.id === "form-pass") {
     const a = $("#n-pass").value, b = $("#n-pass2").value;
     const erro = validarPass(a, b); if (erro) { S.erroEntrada = erro; render(); return; }
@@ -1682,8 +1748,11 @@ function validarPass(a, b) {
   return "";
 }
 
+const avisoMaiusculas = (e) => { if (e.target?.id === "e-pass" && e.getModifierState) { const c = $("#e-caps"); if (c) c.hidden = !e.getModifierState("CapsLock"); } };
+document.addEventListener("keyup", avisoMaiusculas);
 document.addEventListener("keydown", async (e) => {
   const t = e.target;
+  avisoMaiusculas(e);
   if (CHAT.tecla(e) || LOG.tecla(e) || IA.tecla(e)) return;
   if (e.key === "Escape" && $("#menu-root")?.innerHTML) { fecharMenu(); return; }
   if (e.key === "Escape" && S.aberto) { fechar(); return; }
@@ -1711,6 +1780,7 @@ document.addEventListener("keydown", async (e) => {
 
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.id === "m-codigo") { const v = t.value.replace(/\D/g, "").slice(0, 6); if (v !== t.value) t.value = v; if (v.length === 6 && !S.aEntrar) t.form?.requestSubmit(); return; }
   if (FIA.escrever(e) || MDIA.escrever(e) || REG.escrever(e) || CR.escrever(e) || AV.escrever(e) || CH.escrever(e) || MCK.escrever(e) || LOJW.escrever(e) || BAR.escrever(e) || PF.escrever(e) || LOJ.escrever(e) || CRM.escrever(e) || CHAT.escrever(e) || LOG.escrever(e) || AUD.escrever(e) || OP.escrever(e) || FIN.escrever(e) || MK.escrever(e) || STK.escrever(e) || PRZ.escrever(e) || ACA.escrever(e) || PRS.escrever(e) || IA.escrever(e)) return;
   if (t.id === "rapida") { S.rascunho = t.value; return; }
   if (t.id === "pesquisa") { S.q = t.value; render(); return; }

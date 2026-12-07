@@ -14,7 +14,7 @@ begin
   insert into bk_visitas(marcacao_id, cliente_id, dia) values (-1, -1, current_date);
   select coalesce(max(id),0)+1000000 into hid from historico;
   insert into historico(id, tabela, registo_id, acao, antes, depois, autor_id) values (hid, 'com_proformas', 'x', 'alterado', '{"total":"120 €"}', '{"total":"130 €"}', barb);
-  perform set_config('request.jwt.claims', json_build_object('sub', barb, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', barb, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from bk_fichas; r := r || ' barb_fichas=' || n;
   select count(*) into n from bk_visitas; r := r || ' barb_visitas=' || n;
@@ -22,7 +22,7 @@ begin
   begin update bk_fichas set notas='z' where cliente_id=-1; get diagnostics n = row_count; r := r || ' barb_update=' || n; exception when others then r := r || ' barb_update=recusado(' || sqlstate || ')'; end;
   select count(*) into n from historico where id=hid; r := r || ' barb_hist_autor=' || n;
   execute 'reset role';
-  perform set_config('request.jwt.claims', json_build_object('sub', gest, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', gest, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from bk_fichas where cliente_id=-1; r := r || ' gest_fichas=' || n;
   select count(*) into n from bk_visitas where marcacao_id=-1; r := r || ' gest_visitas=' || n;
@@ -31,7 +31,7 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', '', true);
   update perfis set ativo=false where id=fat;
-  perform set_config('request.jwt.claims', json_build_object('sub', fat, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', fat, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   r := r || ' fatInativo_e_faturador=' || public.e_faturador();
   begin perform public.com_proforma_cancelar(gen_random_uuid()); r := r || ' fatInativo_cancelar=PASSOU'; exception when others then r := r || ' fatInativo_cancelar=[' || sqlerrm || ']'; end;
@@ -39,7 +39,7 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', '', true);
   update perfis set ativo=true where id=fat;
-  perform set_config('request.jwt.claims', json_build_object('sub', fat, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', fat, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   r := r || ' fatAtivo_e_faturador=' || public.e_faturador();
   begin perform public.com_proforma_cancelar(gen_random_uuid()); r := r || ' fatAtivo_cancelar=PASSOU'; exception when others then r := r || ' fatAtivo_cancelar=[' || sqlerrm || ']'; end;

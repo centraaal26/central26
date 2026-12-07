@@ -12,7 +12,7 @@ begin
   select id into gest from perfis where papel='admin' and ativo limit 1;
   select responsavel_id, id into resp, loja_resp from loj_lojas where id='morro';
   -- barbeiro
-  perform set_config('request.jwt.claims', json_build_object('sub', barb, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', barb, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   select count(*) into n from bar_regras; r := r || ' barb_le_regras=' || n;
   update bar_regras set metas='{"morro":1}' where id=1; get diagnostics n = row_count; r := r || ' barb_muda_regras=' || n;
@@ -23,7 +23,7 @@ begin
   begin insert into bar_checklists(loja_id, dia, tipo) values ('madalena', current_date, 'abertura'); r := r || ' barb_checklist=PASSOU'; exception when others then r := r || ' barb_checklist=recusado'; end;
   execute 'reset role';
   -- responsável do Jardim do Morro
-  perform set_config('request.jwt.claims', json_build_object('sub', resp, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', resp, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   insert into bar_checklists(loja_id, dia, tipo, feitos, total) values ('morro', current_date, 'fecho', '["a"]', 5); r := r || ' resp_checklist=ok';
   insert into bar_descontos(loja_id, tipo, valor, desconto, motivo, admin_em) values ('morro','produto',20,2,'cliente habitual', now()) returning id into did;
@@ -33,7 +33,7 @@ begin
   select count(*) into n from bar_reclamacoes where id=rid; r := r || ' resp_morro_ve_recl_madalena=' || n;
   execute 'reset role';
   -- direção
-  perform set_config('request.jwt.claims', json_build_object('sub', gest, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', gest, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   update bar_regras set premios_aprovados_em = now() where id=1;
   select (premios_aprovados_em is not null)::text into v from bar_regras; r := r || ' gest_aprova=' || v;
@@ -44,7 +44,7 @@ begin
   begin update bar_regras set regulamento = jsonb_set(regulamento, '{texto}', '"x"') where id=1; r := r || ' muda_texto_publicado=PASSOU'; exception when others then r := r || ' muda_texto_publicado=[' || sqlerrm || ']'; end;
   begin update bar_reclamacoes set estado='encerrada' where id=rid; r := r || ' encerrar_sem_resultado=PASSOU'; exception when others then r := r || ' encerrar_sem_resultado=[' || sqlerrm || ']'; end;
   execute 'reset role';
-  perform set_config('request.jwt.claims', json_build_object('sub', barb, 'role','authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', barb, 'role','authenticated', 'aal','aal2')::text, true);
   execute 'set local role authenticated';
   begin insert into bar_aceitacoes(versao) values ('1.0'); r := r || ' barb_aceita_publicado=ok'; exception when others then r := r || ' barb_aceita_publicado=[' || sqlerrm || ']'; end;
   begin insert into bar_aceitacoes(versao) values ('9.9'); r := r || ' barb_aceita_outra=PASSOU'; exception when others then r := r || ' barb_aceita_outra=recusado'; end;

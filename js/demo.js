@@ -377,6 +377,7 @@ export function criarDemo() {
           L.forEach((p) => { p.nota_enviada_em = agora(); }); return { ok: true, enviados: L.length, falhas: [] };
         },
         async teste() { return { ok: true, para: "exemplo@twentysix.pt" }; },
+        async modo() { return { ok: true, email: false }; },
       };
     })(),
     woo: (() => {

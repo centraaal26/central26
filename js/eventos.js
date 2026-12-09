@@ -13,7 +13,7 @@ const paraInput = (iso) => { if (!iso) return ""; const d = new Date(iso); const
 
 export function criarEventos(ctx) {
   const { S, api, esc, I, toast, falha, render, ativos, nomeDe } = ctx;
-  const E = (S.eventos = { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false });
+  const E = (S.eventos = { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false, modo: null });
   const g = () => eGestor(S.eu);
   const visivel = () => !!S.eu && (g() || (E.lista || []).length > 0);
   const ev = () => (E.lista || []).find((x) => x.id === E.atual) || null;
@@ -26,6 +26,7 @@ export function criarEventos(ctx) {
   }
   async function carregar() {
     if (!E.atual) return;
+    if (g() && !E.modo) { E.modo = "a-ver"; api.eventos.modo().then((r) => { E.modo = r.email ? "email" : "site"; render(); }).catch(() => { E.modo = null; }); }
     E.estado = "a-carregar"; render();
     try { E.dados = await api.eventos.carregar(E.atual); E.estado = "pronto"; }
     catch (e) { E.estado = "erro"; E.erro = e.message; }
@@ -66,11 +67,14 @@ export function criarEventos(ctx) {
     let h = "";
     if (g()) {
       h += '<section class="cartao-sec"><h3>Bilhetes para os clientes</h3>';
-      const teste = '<button class="btn sec" data-acao="ev-teste"' + (E.aTestar ? " disabled" : "") + ">" + (E.aTestar ? "A enviar…" : "Enviar um email de exemplo para mim") + "</button>";
+      const proprio = E.modo === "email";
+      const teste = proprio ? '<button class="btn sec" data-acao="ev-teste"' + (E.aTestar ? " disabled" : "") + ">" + (E.aTestar ? "A enviar…" : "Enviar um email de exemplo para mim") + "</button>" : "";
+      const como = proprio ? "Cada cliente recebe um email da TwentySix com um QR por bilhete, o PDF dos bilhetes e o link para os abrir no telemóvel."
+        : "Cada cliente recebe, pelo email do próprio site, o link da página com os QR dos bilhetes (que também dá para imprimir). Quando o serviço de email da Central estiver ligado, passa a receber um email da TwentySix com os QR e o PDF.";
       if (!c.porEnviar) h += '<p class="muted">Todos os clientes já receberam os bilhetes por email.' + (ev()?.enviar_auto ? " Os próximos seguem sozinhos." : "") + '</p><div class="acts">' + teste + "</div>";
-      else if (!E.confirmar) h += "<p>" + (c.porEnviar === 1 ? "1 encomenda ainda não recebeu" : c.porEnviar + " encomendas ainda não receberam") + " os bilhetes. Cada cliente recebe um email da TwentySix com um QR por bilhete, o PDF dos bilhetes e o link para os abrir no telemóvel.</p>" +
+      else if (!E.confirmar) h += "<p>" + (c.porEnviar === 1 ? "1 encomenda ainda não recebeu" : c.porEnviar + " encomendas ainda não receberam") + " os bilhetes. " + como + "</p>" +
         '<div class="acts"><button class="btn pri" data-acao="ev-enviar-pedir">Enviar aos clientes…</button>' + teste + "</div>";
-      else h += '<div class="aviso">Vai sair um email para o cliente de cada uma destas ' + c.porEnviar + " encomendas, para o endereço que está na encomenda do site. As encomendas só com bilhetes ficam concluídas no site. <b>Confirmas o envio?</b></div>" +
+      else h += '<div class="aviso">Vai sair ' + (proprio ? "um email da TwentySix" : "um email do site com o link dos bilhetes") + " para o cliente de cada uma destas " + c.porEnviar + " encomendas, para o endereço que está na encomenda. As encomendas só com bilhetes ficam concluídas no site. <b>Confirmas o envio?</b></div>" +
         '<div class="acts"><button class="btn pri" data-acao="ev-enviar"' + (E.aEnviar ? " disabled" : "") + ">" + OK + (E.aEnviar ? "A enviar…" : "Sim, enviar " + c.porEnviar) + '</button><button class="btn sec" data-acao="ev-enviar-nao">Cancelar</button></div>';
       h += "</section>";
     }
@@ -271,6 +275,6 @@ export function criarEventos(ctx) {
     if (["ev-nome", "ev-prefixo", "ev-local", "ev-inicio-texto"].includes(t.id)) { E.raw[t.id] = t.value; return true; }
     return false;
   }
-  function reiniciar() { if (L.el) fecharLeitor(); Object.assign(E, { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false }); }
+  function reiniciar() { if (L.el) fecharLeitor(); Object.assign(E, { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false, modo: null }); }
   return { vista, visivel, clique, mudar, escrever, reiniciar, preparar };
 }

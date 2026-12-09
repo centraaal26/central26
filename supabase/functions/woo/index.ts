@@ -14,7 +14,7 @@
 //   WOO_SEGREDO  segredo do consumidor (cs_…)
 // O relógio entra com o segredo_webhook; o resto exige sessão da direção ou de quem trata de encomendas.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { enviarEmail } from "./bilhetes.ts";
+import { enviarEmail, dataLonga, hora } from "./bilhetes.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -188,10 +188,21 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
       const { dados: o } = await woo("GET", "orders/" + x.woo_id);
       const para = txt(o?.billing?.email, 160);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) throw new Error("a encomenda não tem email do cliente");
-      await enviarEmail(d, { para, nome: txt(o?.billing?.first_name, 60), link: base + "bilhete.html#" + x.token, base, google: null });
+      const link = base + "bilhete.html#" + x.token;
+      if (env("RESEND_API_KEY")) {
+        await enviarEmail(d, { para, nome: txt(o?.billing?.first_name, 60), link, base, google: null });
+        // registo na encomenda do site (nota interna, o cliente não a recebe)
+        await woo("POST", "orders/" + x.woo_id + "/notes", {}, { note: "Central 26: bilhetes enviados por email ao cliente (" + x.bilhetes + ").", customer_note: false }).catch(() => null);
+      } else {
+        // sem o serviço de email ligado: segue pelo email do próprio site (nota para o cliente, que o WooCommerce envia)
+        const q = d.inicio ? dataLonga(d.inicio) + ", " + String(d.inicio_texto || "início").toLowerCase() + " às " + hora(d.inicio) : "";
+        const info = [q, txt(d.local, 200)].filter(Boolean).join(" · ");
+        const nota = "Obrigado pela sua compra! " + (x.bilhetes === 1 ? "O seu bilhete" : "Os seus " + x.bilhetes + " bilhetes") + " para " + d.evento + (info ? " (" + info + ")" : "") +
+          (x.bilhetes === 1 ? " está aqui: " : " estão aqui: ") + link + "\n\nAbra o link no telemóvel e apresente o código QR " + (x.bilhetes === 1 ? "" : "de cada bilhete ") +
+          "à entrada, ou imprima-o a partir dessa página. Cada código só dá uma entrada, por isso não o partilhe.";
+        await woo("POST", "orders/" + x.woo_id + "/notes", {}, { note: nota, customer_note: true });
+      }
       await admin.from("ev_pedidos").update({ nota_enviada_em: new Date().toISOString() }).eq("id", x.pedido_id);
-      // registo na encomenda do site (nota interna, o cliente não a recebe)
-      await woo("POST", "orders/" + x.woo_id + "/notes", {}, { note: "Central 26: bilhetes enviados por email ao cliente (" + x.bilhetes + ").", customer_note: false }).catch(() => null);
       // só bilhetes (sem nada para a Logística): fica concluída no site
       const { data: w } = await admin.from("woo_encomendas").select("estado, encomenda_id").eq("woo_id", x.woo_id).maybeSingle();
       if (cfg.concluir_no_site && w && !w.encomenda_id && w.estado === "processing") {
@@ -279,6 +290,7 @@ Deno.serve(async (req) => {
       const ped = Array.isArray(corpo.pedidos) ? corpo.pedidos.filter((x: unknown) => /^[0-9a-f-]{36}$/i.test(String(x))).slice(0, 200) : null;
       return json({ ok: true, ...(await enviarBilhetes(await lerCfg(), ev, ped && ped.length ? ped : null)) });
     }
+    if (acao === "bilhetes_modo") return json({ ok: true, email: !!env("RESEND_API_KEY") });
     if (acao === "bilhetes_teste") {
       if (!gestor) return json({ erro: "Só a direção envia o email de exemplo." }, 403);
       const ev = String(corpo.evento_id || "");

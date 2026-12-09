@@ -3,6 +3,6 @@
 // NUNCA colocar aqui a chave "secret" / "service_role".
 export const SUPABASE_URL = "https://rpnahccsdxhzraoerhvq.supabase.co";
 export const SUPABASE_CHAVE = "sb_publishable_yD67K8ThXl4-GKUqvnWpXQ_MNCYYxQn";
-export const VERSAO = "1.53.1";
+export const VERSAO = "1.53.2";
 // Endereço próprio da Central (ex.: "https://central.exemplo.pt/"). Vazio = continua aqui. Ver README, «Mudança de endereço».
 export const NOVO_ENDERECO = "";

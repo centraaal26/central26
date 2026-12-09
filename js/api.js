@@ -599,6 +599,7 @@ export function criarApi() {
       async entradaManual(bilhete, anular) { return ok(await sb.rpc("ev_entrada_manual", { p_bilhete: bilhete, p_anular: !!anular })); },
       async enviar(evento, pedidos) { return invocar("woo", { acao: "bilhetes_enviar", evento_id: evento, pedidos: pedidos || null }); },
       async teste(evento) { return invocar("woo", { acao: "bilhetes_teste", evento_id: evento }); },
+      async modo() { return invocar("woo", { acao: "bilhetes_modo" }); },
     },
     // Loja online da TwentySix (script 33 e função «woo»)
     woo: {

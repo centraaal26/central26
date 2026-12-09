@@ -7,14 +7,14 @@
 //   · os bilhetes de eventos (produtos cujo nome começa pelo prefixo de um evento) não vão para a Logística:
 //     criam bilhetes com QR (ev_criar_bilhetes) e o cliente recebe um email da TwentySix com os QR, o PDF e o link
 //     (ação «bilhetes_enviar», ou sozinho quando o evento tem o envio automático ligado). O email do cliente é lido do site
-//     no momento e não fica guardado. Precisa de RESEND_API_KEY; opcionais BILHETES_REMETENTE e BILHETES_RESPONDER_PARA.
+//     no momento e não fica guardado. Precisa de RESEND_BILHETES_KEY (só bilhetes) ou RESEND_API_KEY (também os avisos da equipa); opcionais BILHETES_REMETENTE e BILHETES_RESPONDER_PARA.
 // As chaves ficam só nos Secrets da função (nunca no código):
 //   WOO_URL      endereço do site (https://twentysix.pt)
 //   WOO_CHAVE    chave do consumidor (ck_…)
 //   WOO_SEGREDO  segredo do consumidor (cs_…)
 // O relógio entra com o segredo_webhook; o resto exige sessão da direção ou de quem trata de encomendas.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { enviarEmail, dataLonga, hora } from "./bilhetes.ts";
+import { enviarEmail, dataLonga, hora, chaveEmail } from "./bilhetes.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -189,7 +189,7 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
       const para = txt(o?.billing?.email, 160);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) throw new Error("a encomenda não tem email do cliente");
       const link = base + "bilhete.html#" + x.token;
-      if (env("RESEND_API_KEY")) {
+      if (chaveEmail()) {
         await enviarEmail(d, { para, nome: txt(o?.billing?.first_name, 60), link, base, google: null });
         // registo na encomenda do site (nota interna, o cliente não a recebe)
         await woo("POST", "orders/" + x.woo_id + "/notes", {}, { note: "Central 26: bilhetes enviados por email ao cliente (" + x.bilhetes + ").", customer_note: false }).catch(() => null);
@@ -290,7 +290,7 @@ Deno.serve(async (req) => {
       const ped = Array.isArray(corpo.pedidos) ? corpo.pedidos.filter((x: unknown) => /^[0-9a-f-]{36}$/i.test(String(x))).slice(0, 200) : null;
       return json({ ok: true, ...(await enviarBilhetes(await lerCfg(), ev, ped && ped.length ? ped : null)) });
     }
-    if (acao === "bilhetes_modo") return json({ ok: true, email: !!env("RESEND_API_KEY") });
+    if (acao === "bilhetes_modo") return json({ ok: true, email: !!chaveEmail() });
     if (acao === "bilhetes_teste") {
       if (!gestor) return json({ erro: "Só a direção envia o email de exemplo." }, 403);
       const ev = String(corpo.evento_id || "");

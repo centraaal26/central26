@@ -103,9 +103,12 @@ export function textoEmail(p: Pedido, o: { nome?: string; link: string }) {
     "\n\nApresente o código QR à entrada, no telemóvel ou impresso. Cada código só dá uma entrada.\n\nTwentySix · twentysix.pt";
 }
 
+// RESEND_BILHETES_KEY liga só os bilhetes; RESEND_API_KEY liga também os avisos da equipa por email (função enviar-push)
+export const chaveEmail = () => (Deno.env.get("RESEND_BILHETES_KEY") || Deno.env.get("RESEND_API_KEY") || "").trim();
+
 export async function enviarEmail(p: Pedido, o: { para: string; nome?: string; link: string; base: string; google?: string | null }) {
-  const chave = (Deno.env.get("RESEND_API_KEY") || "").trim();
-  if (!chave) throw new Error("Os emails ainda não estão ligados: falta o segredo RESEND_API_KEY no Supabase.");
+  const chave = chaveEmail();
+  if (!chave) throw new Error("Os emails ainda não estão ligados: falta o segredo RESEND_BILHETES_KEY (ou RESEND_API_KEY) no Supabase.");
   const validos = p.bilhetes.filter((b) => b.estado !== "cancelado");
   const P = { ...p, bilhetes: validos };
   const qrs = await Promise.all(validos.map((b) => qrPng(b.codigo)));

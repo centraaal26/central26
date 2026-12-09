@@ -454,6 +454,16 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - **Página de entrada:** a marca ao lado e o formulário num cartão (empilhados no telemóvel), mostrar e ocultar a palavra-passe, aviso de maiúsculas ligadas, aviso sem rede e o email lembrado (exceto em aparelho partilhado). O mesmo desenho serve a primeira palavra-passe e os passos do código.
 - **Painel do mês:** dividido em «Faturação por loja» e «Clientes e cadeiras». O segundo junta a ocupação das cadeiras (marcações feitas × duração média, a dividir pelas horas habituais de marcações × cadeiras, com as cadeiras definidas em Estatísticas) e os produtos por cada 100 serviços, das leituras de caixa.
 
+### 3z-s. Eventos e bilhetes com QR (v1.53)
+`supabase/50-eventos-bilhetes.sql` e a função `woo` atualizada. Primeiro evento: The Real Cut (TwentySix).
+- **Que produtos são bilhetes:** os artigos do site cujo nome começa pelo prefixo do evento (Eventos → Definições; por omissão «The Real Cut»). Deixam de ir para a Logística. A tarefa de faturar mantém-se: se a encomenda só tiver bilhetes, a tarefa diz para concluir à mão depois de faturar.
+- **Um bilhete por unidade**, com um código aleatório no QR (`C26-…`). Não se guardam nomes nem contactos: o bilhete identifica-se pelo número da encomenda. Encomenda cancelada ou reembolsada no site → os bilhetes por usar deixam de valer.
+- **Envio ao cliente:** Eventos → **Enviar aos clientes** (só a direção, com confirmação) junta à encomenda no site uma nota para o cliente com o link `bilhete.html#<token>`, e o WooCommerce envia-a por email. As encomendas só com bilhetes ficam concluídas no site. Com «Enviar sozinho…» ligado, cada compra nova recebe o link no relógio de 10 minutos. O link fica em `APP_URL` (ou no endereço do GitHub Pages enquanto não houver endereço próprio).
+- **Página do bilhete** (`bilhete.html`, pública): o token vai no «#», por isso nunca chega a servidores. Mostra o evento, a data, o local, o número da encomenda e um QR por bilhete (gerado no navegador, `vendor/qrcode-generator`), com «Já utilizado» depois da entrada.
+- **À porta:** Eventos → **Ler bilhetes** abre a câmara (BarcodeDetector ou `vendor/jsQR`). A base de dados regista a entrada uma só vez (`ev_entrada`), mesmo com vários telemóveis. Também dá para escrever o código ou procurar pelo número da encomenda e carregar em **Dar entrada**. Quem deu uma entrada (ou a direção) pode anulá-la.
+- **Quem lê:** a direção e as pessoas escolhidas em Eventos → Definições → «Quem lê os bilhetes à porta». Os códigos e os tokens nunca se leem diretamente das tabelas, só pelas funções.
+- Teste de permissões: `supabase/testes/50.test.sql`. Esperado: barb eventos=0, entrada e codigo_lido recusados; porteiro eventos=1, 1a=ok, 2a=ja_entrou, falso=invalido; gestor anular=anulada, update_direto=recusado; anon tabela e entrada recusadas.
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

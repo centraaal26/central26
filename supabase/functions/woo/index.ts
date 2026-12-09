@@ -3,7 +3,10 @@
 //   · lê as encomendas do site (de 10 em 10 minutos, pelo relógio da base de dados, ou quando se carrega em «Sincronizar agora»);
 //   · cada encomenda paga passa para a Logística, com tarefa de faturar para quem fatura (woo_criar_encomenda);
 //   · com o envio criado na Nacex, conclui a encomenda no site e manda ao cliente a nota com o seguimento;
-//   · guarda as vendas do site, sem nomes nem contactos, para o CRM (woo_encomendas).
+//   · guarda as vendas do site, sem nomes nem contactos, para o CRM (woo_encomendas);
+//   · os bilhetes de eventos (produtos cujo nome começa pelo prefixo de um evento) não vão para a Logística:
+//     criam bilhetes com QR (ev_criar_bilhetes) e o cliente recebe uma nota do site com o link (ação «bilhetes_enviar»,
+//     ou sozinha quando o evento tem o envio automático ligado).
 // As chaves ficam só nos Secrets da função (nunca no código):
 //   WOO_URL      endereço do site (https://twentysix.pt)
 //   WOO_CHAVE    chave do consumidor (ck_…)
@@ -90,7 +93,14 @@ function nomeDe(o: Obj) {
   return txt([s.first_name, s.last_name].filter(Boolean).join(" "), 120) || txt(s.company || o.billing?.company, 120);
 }
 
-async function guardarEncomenda(o: Obj, mapa: Map<number, string | null>, cfg: Obj) {
+type Evento = { id: string; prefixo: string; enviar_auto: boolean };
+async function eventosAtivos(): Promise<Evento[]> {
+  const { data } = await admin.from("ev_eventos").select("id, prefixo, enviar_auto").eq("ativo", true);
+  return (data || []) as Evento[];
+}
+const eBilhete = (nome: string, eventos: Evento[]) => eventos.some((e) => nome.toLowerCase().startsWith(e.prefixo.toLowerCase()));
+
+async function guardarEncomenda(o: Obj, mapa: Map<number, string | null>, cfg: Obj, eventos: Evento[] = []) {
   const m = moradaDe(o);
   const itens = ((o.line_items || []) as Obj[]).map((i) => {
     const pid = Number(i.product_id) || 0;
@@ -111,17 +121,26 @@ async function guardarEncomenda(o: Obj, mapa: Map<number, string | null>, cfg: O
   if (error) throw new Error(error.message);
 
   const { data: ja } = await admin.from("woo_encomendas").select("encomenda_id, tarefa_id").eq("woo_id", linha.woo_id).maybeSingle();
-  let criada = false, cancelada = false;
-  // paga depois de a ligação ser ativada → Logística
-  if (!ja?.encomenda_id && cfg.ativo && cfg.desde && linha.estado === "processing" && linha.paga_em && linha.paga_em >= cfg.desde) {
+  let criada = false, cancelada = false, bilhetes = 0;
+  const pagaDepois = cfg.ativo && cfg.desde && linha.paga_em && linha.paga_em >= cfg.desde;
+  const deBilhete = itens.filter((i) => eBilhete(i.nome, eventos)), artigos = itens.filter((i) => !eBilhete(i.nome, eventos));
+  // paga depois de a ligação ser ativada → Logística (só os artigos; os bilhetes não se enviam)
+  if (!ja?.encomenda_id && artigos.length && pagaDepois && linha.estado === "processing") {
     const tel = txt(m.s.phone || o.billing?.phone, 40);
     const { error: e2 } = await admin.rpc("woo_criar_encomenda", { p: {
       woo_id: linha.woo_id, numero: linha.numero, nome: nomeDe(o), contacto: tel, telemovel: tel, morada: m.morada, email: txt(o.billing?.email, 120),
-      nota: txt(o.customer_note, 500), pagamento: linha.pagamento, total: linha.total, portes: linha.portes, itens,
+      nota: txt(o.customer_note, 500), pagamento: linha.pagamento, total: linha.total, portes: linha.portes, itens: artigos,
     } });
     if (e2) throw new Error(e2.message);
     criada = true;
   }
+  // bilhetes de eventos → Eventos (com tarefa de faturar); a função não repete bilhetes já criados
+  if (deBilhete.length && pagaDepois && ["processing", "completed"].includes(linha.estado)) {
+    const { data: r, error: e3 } = await admin.rpc("ev_criar_bilhetes", { p: { woo_id: linha.woo_id, numero: linha.numero, pagamento: linha.pagamento, total: linha.total, itens: deBilhete } });
+    if (e3) throw new Error(e3.message);
+    bilhetes = ((r || []) as Obj[]).filter((x) => x.novo).length;
+  }
+  if (deBilhete.length && ["cancelled", "refunded", "failed"].includes(linha.estado)) await admin.rpc("ev_cancelar_pedido", { p_woo: linha.woo_id });
   // cancelada ou reembolsada no site antes de seguir → cancela na Central (o envio na Nacex é cancelado pela base de dados)
   if (ja?.encomenda_id && ["cancelled", "refunded", "failed"].includes(linha.estado)) {
     const { data: e } = await admin.from("log_encomendas").select("id, numero, estado, notas").eq("id", ja.encomenda_id).maybeSingle();
@@ -134,22 +153,64 @@ async function guardarEncomenda(o: Obj, mapa: Map<number, string | null>, cfg: O
       cancelada = true;
     }
   }
-  return { criada, cancelada };
+  return { criada, cancelada, bilhetes };
 }
 
 async function sincronizar(cfg: Obj) {
-  const mapa = await mapaProdutos();
+  const mapa = await mapaProdutos(), eventos = await eventosAtivos();
   const desde = new Date(cfg.ultima_sinc ? Date.parse(cfg.ultima_sinc) - 15 * 60000 : Date.now() - 3 * 86400000).toISOString().replace(/\.\d+Z$/, "");
-  let pagina = 1, vistas = 0, criadas = 0, canceladas = 0;
+  let pagina = 1, vistas = 0, criadas = 0, canceladas = 0, bilhetes = 0;
   const inicio = new Date().toISOString();
   for (;;) {
     const { dados, paginas } = await woo("GET", "orders", { per_page: 50, page: pagina, modified_after: desde, dates_are_gmt: "true", orderby: "modified", order: "asc" });
-    for (const o of dados as Obj[]) { const r = await guardarEncomenda(o, mapa, cfg); vistas++; if (r.criada) criadas++; if (r.cancelada) canceladas++; }
+    for (const o of dados as Obj[]) { const r = await guardarEncomenda(o, mapa, cfg, eventos); vistas++; if (r.criada) criadas++; if (r.cancelada) canceladas++; bilhetes += r.bilhetes; }
     if (pagina >= paginas || pagina >= 10) break;
     pagina++;
   }
   await admin.from("woo_config").update({ ultima_sinc: inicio, ultimo_ok: inicio, ultimo_erro: "" }).eq("id", 1);
-  return { vistas, criadas, canceladas };
+  return { vistas, criadas, canceladas, bilhetes };
+}
+
+// ---------- bilhetes: nota ao cliente com o link (o WooCommerce envia-a por email) ----------
+const LISBOA = { timeZone: "Europe/Lisbon" } as const;
+function quando(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const dia = new Intl.DateTimeFormat("pt-PT", { ...LISBOA, weekday: "long", day: "numeric", month: "long" }).format(d);
+  const hora = new Intl.DateTimeFormat("pt-PT", { ...LISBOA, hour: "2-digit", minute: "2-digit" }).format(d);
+  return dia + ", às " + hora;
+}
+async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | null) {
+  const { data: l, error } = await admin.rpc("ev_por_enviar", { p_evento: eventoId, p_pedidos: pedidos });
+  if (error) throw new Error(error.message);
+  const base = (env("APP_URL") || "https://centraaal26.github.io/central26/").replace(/\/*$/, "/");
+  let n = 0; const falhas: string[] = [];
+  for (const x of (l || []) as Obj[]) {
+    if (!x.bilhetes) continue;
+    const link = base + "bilhete.html#" + x.token;
+    const info = [quando(x.inicio), txt(x.local, 200)].filter(Boolean).join(" · ");
+    const nota = "Obrigado pela sua compra! " + (x.bilhetes === 1 ? "O seu bilhete" : "Os seus " + x.bilhetes + " bilhetes") + " para " + x.evento + (info ? " (" + info + ")" : "") +
+      (x.bilhetes === 1 ? " está aqui: " : " estão aqui: ") + link + "\n\nApresente o código QR " + (x.bilhetes === 1 ? "" : "de cada bilhete ") +
+      "à entrada, no telemóvel ou impresso. Cada código só dá uma entrada, por isso não o partilhe.";
+    try {
+      await woo("POST", "orders/" + x.woo_id + "/notes", {}, { note: nota, customer_note: true });
+      await admin.from("ev_pedidos").update({ nota_enviada_em: new Date().toISOString() }).eq("id", x.pedido_id);
+      // só bilhetes (sem nada para a Logística): fica concluída no site
+      const { data: w } = await admin.from("woo_encomendas").select("estado, encomenda_id").eq("woo_id", x.woo_id).maybeSingle();
+      if (cfg.concluir_no_site && w && !w.encomenda_id && w.estado === "processing") {
+        await woo("PUT", "orders/" + x.woo_id, {}, { status: "completed" });
+        await admin.from("woo_encomendas").update({ estado: "completed", concluida_site: true }).eq("woo_id", x.woo_id);
+      }
+      n++;
+    } catch (e) { falhas.push("#" + x.numero + ": " + ((e as Error)?.message || e)); }
+  }
+  return { enviados: n, falhas };
+}
+async function envioAutomatico(cfg: Obj) {
+  const { data: l } = await admin.from("ev_eventos").select("id").eq("ativo", true).eq("enviar_auto", true);
+  let n = 0;
+  for (const e of l || []) n += (await enviarBilhetes(cfg, e.id, null)).enviados;
+  return n;
 }
 
 // com envio na Nacex (ou já entregue), conclui no site e manda o seguimento ao cliente
@@ -189,7 +250,8 @@ Deno.serve(async (req) => {
       if (!cfg.ativo) return json({ ok: true, desligada: true });
       const r = await sincronizar(cfg);
       const concluidas = await concluir(cfg);
-      return json({ ok: true, ...r, concluidas });
+      const bilhetes_enviados = await envioAutomatico(cfg);
+      return json({ ok: true, ...r, concluidas, bilhetes_enviados });
     }
 
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -202,6 +264,14 @@ Deno.serve(async (req) => {
     if (acao === "testar") {
       const [o, p] = await Promise.all([woo("GET", "orders", { per_page: 1 }), woo("GET", "products", { per_page: 1, status: "any" })]);
       return json({ ok: true, encomendas: o.total, produtos: p.total });
+    }
+    // enviar ao cliente a nota com os bilhetes (todos os que faltam, ou os pedidos indicados, para reenviar)
+    if (acao === "bilhetes_enviar") {
+      if (!gestor) return json({ erro: "Só a direção envia os bilhetes aos clientes." }, 403);
+      const ev = String(corpo.evento_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(ev)) return json({ erro: "Falta o evento." }, 400);
+      const ped = Array.isArray(corpo.pedidos) ? corpo.pedidos.filter((x: unknown) => /^[0-9a-f-]{36}$/i.test(String(x))).slice(0, 200) : null;
+      return json({ ok: true, ...(await enviarBilhetes(await lerCfg(), ev, ped && ped.length ? ped : null)) });
     }
     if (acao === "produtos") return json({ ok: true, produtos: await atualizarProdutos() });
     if (acao === "sincronizar") {

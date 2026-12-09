@@ -336,6 +336,48 @@ export function criarDemo() {
       };
     })(),
     // Loja online (exemplo): vendas fictícias do site, sem ligação real
+    // Eventos e bilhetes (exemplo): encomendas e códigos fictícios
+    eventos: (() => {
+      let w = null;
+      const gerar = () => {
+        const ev = { id: "ev-demo", nome: "Noite de corte (exemplo)", prefixo: "Noite de corte", inicio: new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 11) + "21:00:00.000Z", local: "Espaço de exemplo, Porto", porteiros: [], enviar_auto: false, ativo: true, criado_em: agora() };
+        const fases = ["Early Bird", "General Sale"], pedidos = [], bilhetes = [];
+        let seed = 11; const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+        for (let i = 0; i < 14; i++) {
+          const id = "evp-" + i, q = 1 + Math.floor(r() * 3), fase = fases[i < 9 ? 0 : 1];
+          pedidos.push({ id, evento_id: ev.id, woo_id: 7000 + i, numero: String(7000 + i), estado: i === 6 ? "cancelado" : "ativo", nota_enviada_em: i < 10 ? new Date(Date.now() - (14 - i) * 864e5).toISOString() : null, criado_em: new Date(Date.now() - (15 - i) * 864e5).toISOString() });
+          for (let k = 1; k <= q; k++) bilhetes.push({ id: id + "-" + k, pedido_id: id, evento_id: ev.id, fase, n: k, de: q, codigo: "DEMO" + (7000 + i) + "X" + k + "ABCDEFG", estado: i === 6 ? "cancelado" : "valido", entrada_em: null, entrada_por: null, entrada_modo: null });
+        }
+        return { eventos: [ev], pedidos, bilhetes };
+      };
+      const d = () => (w || (w = gerar()));
+      const pode = () => eGestor(eu()) || d().eventos.some((e) => e.porteiros.includes(euId));
+      const semCod = (b) => { const { codigo, ...resto } = b; return resto; };
+      return {
+        async listar() { return pode() ? structuredClone(d().eventos) : []; },
+        async carregar(evento) { return structuredClone({ evento_id: evento, pedidos: d().pedidos.filter((p) => p.evento_id === evento), bilhetes: d().bilhetes.filter((b) => b.evento_id === evento).map(semCod) }); },
+        async guardar(id, campos) { const e = d().eventos.find((x) => x.id === id); Object.assign(e, campos); return structuredClone(e); },
+        async entrada(evento, codigo) {
+          const c = String(codigo || "").trim().replace(/^.*[#/=]/, "").replace(/^C26-/, "");
+          const b = d().bilhetes.find((x) => x.codigo === c); if (!b) return { resultado: "invalido" };
+          const p = d().pedidos.find((x) => x.id === b.pedido_id), base = { numero: p.numero, fase: b.fase, n: b.n, de: b.de };
+          if (b.estado === "cancelado") return { resultado: "cancelado", ...base };
+          if (b.entrada_em) return { resultado: "ja_entrou", ...base, entrada_em: b.entrada_em, entrada_por: eu()?.nome || "" };
+          Object.assign(b, { entrada_em: agora(), entrada_por: euId, entrada_modo: "qr" }); return { resultado: "ok", id: b.id, ...base };
+        },
+        async entradaManual(id, anular) {
+          const b = d().bilhetes.find((x) => x.id === id); if (!b) throw new Error("Sem acesso a este bilhete.");
+          if (anular) { Object.assign(b, { entrada_em: null, entrada_por: null, entrada_modo: null }); return { resultado: "anulada" }; }
+          if (b.estado === "cancelado") return { resultado: "cancelado" };
+          if (b.entrada_em) return { resultado: "ja_entrou", entrada_em: b.entrada_em };
+          Object.assign(b, { entrada_em: agora(), entrada_por: euId, entrada_modo: "manual" }); return { resultado: "ok" };
+        },
+        async enviar(evento, pedidos) {
+          const L = d().pedidos.filter((p) => p.evento_id === evento && p.estado === "ativo" && (pedidos ? pedidos.includes(p.id) : !p.nota_enviada_em));
+          L.forEach((p) => { p.nota_enviada_em = agora(); }); return { ok: true, enviados: L.length, falhas: [] };
+        },
+      };
+    })(),
     woo: (() => {
       let w = null;
       const gerar = () => {

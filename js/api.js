@@ -584,6 +584,21 @@ export function criarApi() {
       },
       async aceitar(versao) { return ok(await sb.from("bar_aceitacoes").insert({ versao }).select().single()); },
     },
+    // Eventos e bilhetes (script 50): os códigos nunca são lidos diretamente, só pelas funções
+    eventos: {
+      async listar() { return ok(await sb.from("ev_eventos").select("*").order("criado_em", { ascending: false })); },
+      async carregar(evento) {
+        const [p, b] = await Promise.all([
+          todas(() => sb.from("ev_pedidos").select("id, evento_id, woo_id, numero, estado, nota_enviada_em, criado_em").eq("evento_id", evento).order("criado_em")),
+          todas(() => sb.from("ev_bilhetes").select("id, pedido_id, evento_id, fase, n, de, estado, entrada_em, entrada_por, entrada_modo").eq("evento_id", evento).order("criado_em")),
+        ]);
+        return { evento_id: evento, pedidos: p, bilhetes: b };
+      },
+      async guardar(id, campos) { return ok(await sb.from("ev_eventos").update(campos).eq("id", id).select().single()); },
+      async entrada(evento, codigo) { return ok(await sb.rpc("ev_entrada", { p_evento: evento, p_codigo: codigo })); },
+      async entradaManual(bilhete, anular) { return ok(await sb.rpc("ev_entrada_manual", { p_bilhete: bilhete, p_anular: !!anular })); },
+      async enviar(evento, pedidos) { return invocar("woo", { acao: "bilhetes_enviar", evento_id: evento, pedidos: pedidos || null }); },
+    },
     // Loja online da TwentySix (script 33 e função «woo»)
     woo: {
       async carregar() {

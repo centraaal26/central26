@@ -13,7 +13,7 @@ const paraInput = (iso) => { if (!iso) return ""; const d = new Date(iso); const
 
 export function criarEventos(ctx) {
   const { S, api, esc, I, toast, falha, render, ativos, nomeDe } = ctx;
-  const E = (S.eventos = { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false });
+  const E = (S.eventos = { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false });
   const g = () => eGestor(S.eu);
   const visivel = () => !!S.eu && (g() || (E.lista || []).length > 0);
   const ev = () => (E.lista || []).find((x) => x.id === E.atual) || null;
@@ -54,7 +54,7 @@ export function criarEventos(ctx) {
     if (!E.dados || E.dados.evento_id !== E.atual) { if (E.estado !== "a-carregar") carregar(); return h + '<div class="esqueleto"><i style="width:60%"></i><i style="width:40%"></i></div>'; }
     if (E.estado === "erro") return h + '<div class="aviso erro">' + esc(E.erro || "Não foi possível carregar.") + "</div>";
     const c = contas();
-    h += '<p class="ev-info"><b>' + esc(e.nome) + "</b>" + (e.inicio ? " · " + esc(new Date(e.inicio).toLocaleString("pt-PT", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) : (g() ? ' · <span class="muted">sem data definida</span>' : "")) + (e.local ? " · " + esc(e.local) : "") + "</p>";
+    h += '<p class="ev-info"><b>' + esc(e.nome) + "</b>" + (e.inicio ? " · " + esc(new Date(e.inicio).toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })) + " · " + esc((e.inicio_texto || "Início").toLowerCase()) + " às " + esc(hora(e.inicio)) : (g() ? ' · <span class="muted">sem data definida</span>' : "")) + (e.local ? " · " + esc(e.local) : "") + "</p>";
     h += '<div class="resumo-crm ev-kpis"><div class="kpi"><span>Bilhetes vendidos</span><b>' + c.total + '</b></div><div class="kpi"><span>Já entraram</span><b>' + c.entraram + '</b></div><div class="kpi"><span>Por entrar</span><b>' + (c.total - c.entraram) + "</b></div>" +
       (c.cancelados ? '<div class="kpi"><span>Cancelados</span><b>' + c.cancelados + "</b></div>" : "") + "</div>";
     const tabs = [["vendas", "Bilhetes"], ...(g() ? [["definicoes", "Definições"]] : [])];
@@ -66,10 +66,11 @@ export function criarEventos(ctx) {
     let h = "";
     if (g()) {
       h += '<section class="cartao-sec"><h3>Bilhetes para os clientes</h3>';
-      if (!c.porEnviar) h += '<p class="muted">Todos os clientes já receberam o link dos bilhetes.' + (ev()?.enviar_auto ? " Os próximos seguem sozinhos." : "") + "</p>";
-      else if (!E.confirmar) h += "<p>" + (c.porEnviar === 1 ? "1 encomenda ainda não recebeu" : c.porEnviar + " encomendas ainda não receberam") + " o link dos bilhetes.</p>" +
-        '<div class="acts"><button class="btn pri" data-acao="ev-enviar-pedir">Enviar aos clientes…</button></div>';
-      else h += '<div class="aviso">O site vai juntar a cada uma destas ' + c.porEnviar + " encomendas uma nota para o cliente com o link dos bilhetes, e o WooCommerce envia-a por email. As encomendas só com bilhetes ficam concluídas no site. <b>Confirmas o envio?</b></div>" +
+      const teste = '<button class="btn sec" data-acao="ev-teste"' + (E.aTestar ? " disabled" : "") + ">" + (E.aTestar ? "A enviar…" : "Enviar um email de exemplo para mim") + "</button>";
+      if (!c.porEnviar) h += '<p class="muted">Todos os clientes já receberam os bilhetes por email.' + (ev()?.enviar_auto ? " Os próximos seguem sozinhos." : "") + '</p><div class="acts">' + teste + "</div>";
+      else if (!E.confirmar) h += "<p>" + (c.porEnviar === 1 ? "1 encomenda ainda não recebeu" : c.porEnviar + " encomendas ainda não receberam") + " os bilhetes. Cada cliente recebe um email da TwentySix com um QR por bilhete, o PDF dos bilhetes e o link para os abrir no telemóvel.</p>" +
+        '<div class="acts"><button class="btn pri" data-acao="ev-enviar-pedir">Enviar aos clientes…</button>' + teste + "</div>";
+      else h += '<div class="aviso">Vai sair um email para o cliente de cada uma destas ' + c.porEnviar + " encomendas, para o endereço que está na encomenda do site. As encomendas só com bilhetes ficam concluídas no site. <b>Confirmas o envio?</b></div>" +
         '<div class="acts"><button class="btn pri" data-acao="ev-enviar"' + (E.aEnviar ? " disabled" : "") + ">" + OK + (E.aEnviar ? "A enviar…" : "Sim, enviar " + c.porEnviar) + '</button><button class="btn sec" data-acao="ev-enviar-nao">Cancelar</button></div>';
       h += "</section>";
     }
@@ -88,13 +89,13 @@ export function criarEventos(ctx) {
       const aberto = E.aberto === p.id;
       let x = '<div class="ev-ped' + (p.estado === "cancelado" ? " ev-canc" : "") + '"><button class="ev-ped-cab" data-acao="ev-abrir" data-id="' + p.id + '" aria-expanded="' + aberto + '"><b>#' + esc(p.numero) + '</b><span class="muted">' + B.length + (B.length === 1 ? " bilhete" : " bilhetes") + "</span>" +
         '<span class="ev-ent">' + (p.estado === "cancelado" ? '<span class="ev-chip chip-c">Cancelada</span>' : ent === val && val ? '<span class="ev-chip chip-ok">Entraram todos</span>' : ent ? ent + " de " + val + " entraram" : '<span class="muted">Por entrar</span>') + "</span>" +
-        (g() ? '<span class="ev-nota muted">' + (p.nota_enviada_em ? "Link enviado " + esc(diaHora(p.nota_enviada_em)) : "Link por enviar") + "</span>" : "") + "</button>";
+        (g() ? '<span class="ev-nota muted">' + (p.nota_enviada_em ? "Email enviado " + esc(diaHora(p.nota_enviada_em)) : "Email por enviar") + "</span>" : "") + "</button>";
       if (aberto) {
         x += '<div class="ev-bils">' + B.map((b) => '<div class="ev-bil"><span>' + esc(b.fase || "Bilhete") + " · " + b.n + " de " + b.de + "</span>" +
           (b.estado === "cancelado" ? '<span class="ev-chip chip-c">Cancelado</span>'
             : b.entrada_em ? '<span class="ev-chip chip-ok">Entrou às ' + esc(hora(b.entrada_em)) + (b.entrada_por ? " · " + esc(nomeDe(b.entrada_por) || "") : "") + "</span>" + (g() || b.entrada_por === S.eu.id ? ' <button class="lnk" data-acao="ev-anular" data-id="' + b.id + '">Anular entrada</button>' : "")
             : '<button class="btn sec" data-acao="ev-dar" data-id="' + b.id + '">' + OK + "Dar entrada</button>") + "</div>").join("") +
-          (g() && p.estado === "ativo" ? '<div class="acts"><button class="lnk" data-acao="ev-reenviar" data-id="' + p.id + '">' + (p.nota_enviada_em ? "Reenviar o link ao cliente" : "Enviar o link só a este cliente") + "</button></div>" : "") + "</div>";
+          (g() && p.estado === "ativo" ? '<div class="acts"><button class="lnk" data-acao="ev-reenviar" data-id="' + p.id + '">' + (p.nota_enviada_em ? "Reenviar o email ao cliente" : "Enviar o email só a este cliente") + "</button></div>" : "") + "</div>";
       }
       return x + "</div>";
     }).join("") + (L.length ? "" : '<p class="muted">Nenhuma encomenda com esse número.</p>') + "</div></section>";
@@ -108,9 +109,10 @@ export function criarEventos(ctx) {
       '<label class="campo"><span class="rot">Nome</span><input id="ev-nome" maxlength="120" value="' + val("ev-nome", e.nome) + '"></label>' +
       '<label class="campo"><span class="rot">Produtos do site que são bilhetes (o nome começa por)</span><input id="ev-prefixo" maxlength="120" value="' + val("ev-prefixo", e.prefixo) + '"></label>' +
       '<label class="campo"><span class="rot">Data e hora</span><input id="ev-inicio" type="datetime-local" value="' + val("ev-inicio", paraInput(e.inicio)) + '"></label>' +
+      '<label class="campo"><span class="rot">O que acontece a essa hora</span><input id="ev-inicio-texto" maxlength="40" placeholder="Ex.: Abertura de portas" value="' + val("ev-inicio-texto", e.inicio_texto) + '"></label>' +
       '<label class="campo"><span class="rot">Local</span><input id="ev-local" maxlength="200" placeholder="Ex.: nome do espaço, cidade" value="' + val("ev-local", e.local) + '"></label></div>' +
-      '<p class="nota-tab">A data, a hora e o local aparecem na página dos bilhetes e na nota enviada ao cliente.</p>' +
-      '<label class="chk-txt"><input type="checkbox" id="ev-auto"' + (("ev-auto" in E.raw ? E.raw["ev-auto"] : e.enviar_auto) ? " checked" : "") + "> Enviar sozinho o link dos bilhetes a cada compra nova</label>" +
+      '<p class="nota-tab">A data, a hora e o local aparecem no email, no PDF e na página dos bilhetes.</p>' +
+      '<label class="chk-txt"><input type="checkbox" id="ev-auto"' + (("ev-auto" in E.raw ? E.raw["ev-auto"] : e.enviar_auto) ? " checked" : "") + "> Enviar sozinho o email com os bilhetes a cada compra nova</label>" +
       '<label class="chk-txt"><input type="checkbox" id="ev-ativo"' + (("ev-ativo" in E.raw ? E.raw["ev-ativo"] : e.ativo) ? " checked" : "") + "> Evento ativo (as compras novas criam bilhetes)</label></section>" +
       '<section class="cartao-sec"><h3>Quem lê os bilhetes à porta</h3><p class="muted">A direção pode sempre. Escolhe quem mais pode ler os QR e dar entradas neste evento.</p><div class="ev-port">' +
       pessoas.map((p) => '<label class="chk-txt"><input type="checkbox" data-port="' + p.id + '"' + (port.has(p.id) ? " checked" : "") + "> " + esc(p.nome) + "</label>").join("") + "</div></section>" +
@@ -207,7 +209,7 @@ export function criarEventos(ctx) {
     E.aEnviar = true; render();
     try {
       const r = await api.eventos.enviar(E.atual, pedidos);
-      toast(r.enviados === 1 ? "Link enviado a 1 cliente." : "Link enviado a " + r.enviados + " clientes.");
+      toast(r.enviados === 1 ? "Bilhetes enviados a 1 cliente." : "Bilhetes enviados a " + r.enviados + " clientes.");
       if (r.falhas?.length) falha(new Error("Não foi possível enviar: " + r.falhas.join("; ")));
       E.confirmar = false;
       await carregar();
@@ -223,6 +225,11 @@ export function criarEventos(ctx) {
       case "ev-enviar-nao": E.confirmar = false; render(); return true;
       case "ev-enviar": if (!E.aEnviar) enviar(null); return true;
       case "ev-reenviar": enviar([el.dataset.id]); return true;
+      case "ev-teste":
+        if (E.aTestar) return true;
+        E.aTestar = true; render();
+        api.eventos.teste(E.atual).then((r) => toast("Email de exemplo enviado para " + r.para + ".")).catch(falha).finally(() => { E.aTestar = false; render(); });
+        return true;
       case "ev-dar": case "ev-anular": {
         const anular = acao === "ev-anular";
         el.disabled = true;
@@ -241,6 +248,7 @@ export function criarEventos(ctx) {
         if (nome.length < 2 || prefixo.length < 3) { toast("Escreve o nome do evento e o início do nome dos produtos."); return true; }
         const ini = document.getElementById("ev-inicio")?.value || "";
         const campos = { nome, prefixo, local: (document.getElementById("ev-local")?.value || "").trim(), inicio: ini ? new Date(ini).toISOString() : null,
+          inicio_texto: (document.getElementById("ev-inicio-texto")?.value || "").trim() || "Início",
           enviar_auto: !!document.getElementById("ev-auto")?.checked, ativo: !!document.getElementById("ev-ativo")?.checked,
           porteiros: [...document.querySelectorAll("[data-port]")].filter((x) => x.checked).map((x) => x.dataset.port) };
         api.eventos.guardar(e.id, campos).then((n) => { Object.assign(e, n); E.raw = {}; toast("Evento guardado."); render(); }).catch(falha);
@@ -260,9 +268,9 @@ export function criarEventos(ctx) {
   function escrever(e) {
     const t = e.target;
     if (t.id === "ev-filtro") { E.filtro = t.value; setTimeout(() => { render(); const i = document.getElementById("ev-filtro"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); return true; }
-    if (["ev-nome", "ev-prefixo", "ev-local"].includes(t.id)) { E.raw[t.id] = t.value; return true; }
+    if (["ev-nome", "ev-prefixo", "ev-local", "ev-inicio-texto"].includes(t.id)) { E.raw[t.id] = t.value; return true; }
     return false;
   }
-  function reiniciar() { if (L.el) fecharLeitor(); Object.assign(E, { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false }); }
+  function reiniciar() { if (L.el) fecharLeitor(); Object.assign(E, { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false }); }
   return { vista, visivel, clique, mudar, escrever, reiniciar, preparar };
 }

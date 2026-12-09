@@ -340,7 +340,7 @@ export function criarDemo() {
     eventos: (() => {
       let w = null;
       const gerar = () => {
-        const ev = { id: "ev-demo", nome: "Noite de corte (exemplo)", prefixo: "Noite de corte", inicio: new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 11) + "21:00:00.000Z", local: "Espaço de exemplo, Porto", porteiros: [], enviar_auto: false, ativo: true, criado_em: agora() };
+        const ev = { id: "ev-demo", nome: "Noite de corte (exemplo)", prefixo: "Noite de corte", inicio: new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 11) + "21:00:00.000Z", inicio_texto: "Abertura de portas", local: "Espaço de exemplo, Porto", porteiros: [], enviar_auto: false, ativo: true, criado_em: agora() };
         const fases = ["Early Bird", "General Sale"], pedidos = [], bilhetes = [];
         let seed = 11; const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
         for (let i = 0; i < 14; i++) {
@@ -376,6 +376,7 @@ export function criarDemo() {
           const L = d().pedidos.filter((p) => p.evento_id === evento && p.estado === "ativo" && (pedidos ? pedidos.includes(p.id) : !p.nota_enviada_em));
           L.forEach((p) => { p.nota_enviada_em = agora(); }); return { ok: true, enviados: L.length, falhas: [] };
         },
+        async teste() { return { ok: true, para: "exemplo@twentysix.pt" }; },
       };
     })(),
     woo: (() => {

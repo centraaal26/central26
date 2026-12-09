@@ -15,7 +15,7 @@
     try {
       var dia = d.toLocaleDateString("pt-PT", Object.assign({ weekday: "long", day: "numeric", month: "long", year: "numeric" }, tz));
       var hora = d.toLocaleTimeString("pt-PT", Object.assign({ hour: "2-digit", minute: "2-digit" }, tz));
-      return dia.charAt(0).toUpperCase() + dia.slice(1) + ", às " + hora;
+      return { dia: dia.charAt(0).toUpperCase() + dia.slice(1), hora: hora };
     } catch (e) { return ""; }
   }
   function qr(texto) {
@@ -32,10 +32,10 @@
   }
 
   function mostrar(d) {
-    var n = d.bilhetes.length, info = quando(d.inicio);
+    var n = d.bilhetes.length, q = quando(d.inicio);
     var h = logo + '<div><p class="eyebrow">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + "</p>" +
       "<h1>" + esc(d.evento) + "</h1>" +
-      '<div class="meta">' + (info ? "<span><b>" + esc(info) + "</b></span>" : "") + (d.local ? "<span>" + esc(d.local) + "</span>" : "") +
+      '<div class="meta">' + (q ? "<span><b>" + esc(q.dia) + "</b></span><span><b>" + esc(d.inicio_texto || "Início") + " às " + esc(q.hora) + "</b></span>" : "") + (d.local ? "<span>" + esc(d.local) + "</span>" : "") +
       "<span>Encomenda n.º " + esc(d.numero) + "</span></div></div>";
     if (d.estado === "cancelado") h += '<div class="aviso mau"><b>Esta encomenda foi cancelada.</b> Os bilhetes já não dão entrada.</div>';
     h += '<div class="bilhetes">' + d.bilhetes.map(function (b) {

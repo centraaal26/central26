@@ -5,14 +5,16 @@
 //   · com o envio criado na Nacex, conclui a encomenda no site e manda ao cliente a nota com o seguimento;
 //   · guarda as vendas do site, sem nomes nem contactos, para o CRM (woo_encomendas);
 //   · os bilhetes de eventos (produtos cujo nome começa pelo prefixo de um evento) não vão para a Logística:
-//     criam bilhetes com QR (ev_criar_bilhetes) e o cliente recebe uma nota do site com o link (ação «bilhetes_enviar»,
-//     ou sozinha quando o evento tem o envio automático ligado).
+//     criam bilhetes com QR (ev_criar_bilhetes) e o cliente recebe um email da TwentySix com os QR, o PDF e o link
+//     (ação «bilhetes_enviar», ou sozinho quando o evento tem o envio automático ligado). O email do cliente é lido do site
+//     no momento e não fica guardado. Precisa de RESEND_API_KEY; opcionais BILHETES_REMETENTE e BILHETES_RESPONDER_PARA.
 // As chaves ficam só nos Secrets da função (nunca no código):
 //   WOO_URL      endereço do site (https://twentysix.pt)
 //   WOO_CHAVE    chave do consumidor (ck_…)
 //   WOO_SEGREDO  segredo do consumidor (cs_…)
 // O relógio entra com o segredo_webhook; o resto exige sessão da direção ou de quem trata de encomendas.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { enviarEmail } from "./bilhetes.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -171,30 +173,25 @@ async function sincronizar(cfg: Obj) {
   return { vistas, criadas, canceladas, bilhetes };
 }
 
-// ---------- bilhetes: nota ao cliente com o link (o WooCommerce envia-a por email) ----------
-const LISBOA = { timeZone: "Europe/Lisbon" } as const;
-function quando(iso: string | null) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const dia = new Intl.DateTimeFormat("pt-PT", { ...LISBOA, weekday: "long", day: "numeric", month: "long" }).format(d);
-  const hora = new Intl.DateTimeFormat("pt-PT", { ...LISBOA, hour: "2-digit", minute: "2-digit" }).format(d);
-  return dia + ", às " + hora;
-}
+// ---------- bilhetes: email ao cliente com os QR, o PDF e o link ----------
+const baseApp = () => (env("APP_URL") || "https://centraaal26.github.io/central26/").replace(/\/*$/, "/");
 async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | null) {
   const { data: l, error } = await admin.rpc("ev_por_enviar", { p_evento: eventoId, p_pedidos: pedidos });
   if (error) throw new Error(error.message);
-  const base = (env("APP_URL") || "https://centraaal26.github.io/central26/").replace(/\/*$/, "/");
+  const base = baseApp();
   let n = 0; const falhas: string[] = [];
   for (const x of (l || []) as Obj[]) {
     if (!x.bilhetes) continue;
-    const link = base + "bilhete.html#" + x.token;
-    const info = [quando(x.inicio), txt(x.local, 200)].filter(Boolean).join(" · ");
-    const nota = "Obrigado pela sua compra! " + (x.bilhetes === 1 ? "O seu bilhete" : "Os seus " + x.bilhetes + " bilhetes") + " para " + x.evento + (info ? " (" + info + ")" : "") +
-      (x.bilhetes === 1 ? " está aqui: " : " estão aqui: ") + link + "\n\nApresente o código QR " + (x.bilhetes === 1 ? "" : "de cada bilhete ") +
-      "à entrada, no telemóvel ou impresso. Cada código só dá uma entrada, por isso não o partilhe.";
     try {
-      await woo("POST", "orders/" + x.woo_id + "/notes", {}, { note: nota, customer_note: true });
+      const { data: d, error: e1 } = await admin.rpc("ev_bilhete_publico", { p_token: x.token });
+      if (e1 || !d) throw new Error("não foi possível ler os bilhetes");
+      const { dados: o } = await woo("GET", "orders/" + x.woo_id);
+      const para = txt(o?.billing?.email, 160);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) throw new Error("a encomenda não tem email do cliente");
+      await enviarEmail(d, { para, nome: txt(o?.billing?.first_name, 60), link: base + "bilhete.html#" + x.token, base, google: null });
       await admin.from("ev_pedidos").update({ nota_enviada_em: new Date().toISOString() }).eq("id", x.pedido_id);
+      // registo na encomenda do site (nota interna, o cliente não a recebe)
+      await woo("POST", "orders/" + x.woo_id + "/notes", {}, { note: "Central 26: bilhetes enviados por email ao cliente (" + x.bilhetes + ").", customer_note: false }).catch(() => null);
       // só bilhetes (sem nada para a Logística): fica concluída no site
       const { data: w } = await admin.from("woo_encomendas").select("estado, encomenda_id").eq("woo_id", x.woo_id).maybeSingle();
       if (cfg.concluir_no_site && w && !w.encomenda_id && w.estado === "processing") {
@@ -205,6 +202,15 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
     } catch (e) { falhas.push("#" + x.numero + ": " + ((e as Error)?.message || e)); }
   }
   return { enviados: n, falhas };
+}
+// email de exemplo para quem está a usar a Central (código fictício, não dá entrada)
+async function bilheteTeste(eventoId: string, para: string) {
+  const { data: e } = await admin.from("ev_eventos").select("nome, inicio, inicio_texto, local").eq("id", eventoId).maybeSingle();
+  if (!e) throw new Error("Evento não encontrado.");
+  const base = baseApp();
+  await enviarEmail({ evento: e.nome, inicio: e.inicio, inicio_texto: e.inicio_texto, local: e.local, numero: "EXEMPLO",
+    bilhetes: [{ fase: "Exemplo", n: 1, de: 1, codigo: "C26-EXEMPLONAOVALIDO" }] }, { para, nome: "", link: base + "bilhete.html", base, google: null });
+  return { ok: true, para };
 }
 async function envioAutomatico(cfg: Obj) {
   const { data: l } = await admin.from("ev_eventos").select("id").eq("ativo", true).eq("enviar_auto", true);
@@ -272,6 +278,12 @@ Deno.serve(async (req) => {
       if (!/^[0-9a-f-]{36}$/i.test(ev)) return json({ erro: "Falta o evento." }, 400);
       const ped = Array.isArray(corpo.pedidos) ? corpo.pedidos.filter((x: unknown) => /^[0-9a-f-]{36}$/i.test(String(x))).slice(0, 200) : null;
       return json({ ok: true, ...(await enviarBilhetes(await lerCfg(), ev, ped && ped.length ? ped : null)) });
+    }
+    if (acao === "bilhetes_teste") {
+      if (!gestor) return json({ erro: "Só a direção envia o email de exemplo." }, 403);
+      const ev = String(corpo.evento_id || "");
+      if (!/^[0-9a-f-]{36}$/i.test(ev) || !sessao.user.email) return json({ erro: "Falta o evento." }, 400);
+      return json(await bilheteTeste(ev, sessao.user.email));
     }
     if (acao === "produtos") return json({ ok: true, produtos: await atualizarProdutos() });
     if (acao === "sincronizar") {

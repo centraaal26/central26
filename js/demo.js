@@ -346,7 +346,7 @@ export function criarDemo() {
         for (let i = 0; i < 14; i++) {
           const id = "evp-" + i, q = 1 + Math.floor(r() * 3), fase = fases[i < 9 ? 0 : 1];
           pedidos.push({ id, evento_id: ev.id, woo_id: 7000 + i, numero: String(7000 + i), estado: i === 6 ? "cancelado" : "ativo", nota_enviada_em: i < 10 ? new Date(Date.now() - (14 - i) * 864e5).toISOString() : null, criado_em: new Date(Date.now() - (15 - i) * 864e5).toISOString() });
-          for (let k = 1; k <= q; k++) bilhetes.push({ id: id + "-" + k, pedido_id: id, evento_id: ev.id, fase, n: k, de: q, codigo: "DEMO" + (7000 + i) + "X" + k + "ABCDEFG", estado: i === 6 ? "cancelado" : "valido", entrada_em: null, entrada_por: null, entrada_modo: null });
+          for (let k = 1; k <= q; k++) bilhetes.push({ id: id + "-" + k, pedido_id: id, evento_id: ev.id, fase, n: k, de: q, codigo: "DEMO" + (7000 + i) + "X" + k + "ABCDEFG", titular: k === 1 ? ["Cliente Exemplo", "Rui Exemplo", "Ana Exemplo"][i % 3] : null, estado: i === 6 ? "cancelado" : "valido", entrada_em: null, entrada_por: null, entrada_modo: null });
         }
         return { eventos: [ev], pedidos, bilhetes };
       };
@@ -361,6 +361,7 @@ export function criarDemo() {
           const c = String(codigo || "").trim().replace(/^.*[#/=]/, "").replace(/^C26-/, "");
           const b = d().bilhetes.find((x) => x.codigo === c); if (!b) return { resultado: "invalido" };
           const p = d().pedidos.find((x) => x.id === b.pedido_id), base = { numero: p.numero, fase: b.fase, n: b.n, de: b.de };
+          base.titular = b.titular;
           if (b.estado === "cancelado") return { resultado: "cancelado", ...base };
           if (b.entrada_em) return { resultado: "ja_entrou", ...base, entrada_em: b.entrada_em, entrada_por: eu()?.nome || "" };
           Object.assign(b, { entrada_em: agora(), entrada_por: euId, entrada_modo: "qr" }); return { resultado: "ok", id: b.id, ...base };
@@ -378,6 +379,7 @@ export function criarDemo() {
         },
         async teste() { return { ok: true, para: "exemplo@twentysix.pt" }; },
         async modo() { return { ok: true, email: false }; },
+        async gerir(id, acao, nome) { const b = d().bilhetes.find((x) => x.id === id); if (acao === "nome") b.titular = nome || null; else b.codigo = "DEMO" + Math.random().toString(36).slice(2, 14).toUpperCase(); return { ok: true }; },
       };
     })(),
     woo: (() => {

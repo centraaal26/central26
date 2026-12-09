@@ -9,11 +9,12 @@ const OK = '<svg class="i" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg
 const QR = '<svg class="i" viewBox="0 0 16 16"><path d="M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h1.5M12.5 9.5h1M9.5 12h1.5v1.5M13.5 12v1.5h-1"/></svg>';
 const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "");
 const diaHora = (iso) => (iso ? new Date(iso).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const paraInput = (iso) => { if (!iso) return ""; const d = new Date(iso); const z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); };
 
 export function criarEventos(ctx) {
   const { S, api, esc, I, toast, falha, render, ativos, nomeDe } = ctx;
-  const E = (S.eventos = { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false, modo: null });
+  const E = (S.eventos = { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false, modo: null, editar: null, reemitir: null });
   const g = () => eGestor(S.eu);
   const visivel = () => !!S.eu && (g() || (E.lista || []).length > 0);
   const ev = () => (E.lista || []).find((x) => x.id === E.atual) || null;
@@ -84,9 +85,10 @@ export function criarEventos(ctx) {
       (c.fases.size ? "" : '<tr><td colspan="3" class="muted">Ainda sem bilhetes.</td></tr>') + "</tbody></table></div></section>";
     // encomendas
     const P = (E.dados.pedidos || []).slice().sort((a, b) => String(b.numero).localeCompare(String(a.numero), "pt", { numeric: true }));
-    const f = E.filtro.trim().replace(/^#/, "");
-    const L = f ? P.filter((p) => String(p.numero).includes(f)) : P;
-    h += '<section class="cartao-sec"><h3>Encomendas <span class="mono muted">' + P.length + '</span></h3><label class="campo ev-proc"><span class="rot">Procurar pelo número da encomenda</span><input id="ev-filtro" inputmode="numeric" autocomplete="off" placeholder="Ex.: 10855" value="' + esc(E.filtro) + '"></label><div class="ev-lista">';
+    const f = E.filtro.trim().replace(/^#/, ""), fn = norm(f);
+    const nomesDe = (pid) => E.dados.bilhetes.filter((b) => b.pedido_id === pid).map((b) => norm(b.titular || "")).join(" ");
+    const L = f ? P.filter((p) => String(p.numero).includes(f) || (fn.length >= 2 && nomesDe(p.id).includes(fn))) : P;
+    h += '<section class="cartao-sec"><h3>Encomendas <span class="mono muted">' + P.length + '</span></h3><label class="campo ev-proc"><span class="rot">Procurar pelo número da encomenda ou pelo nome</span><input id="ev-filtro" autocomplete="off" placeholder="Ex.: 10855 ou Silva" value="' + esc(E.filtro) + '"></label><div class="ev-lista">';
     h += L.map((p) => {
       const B = E.dados.bilhetes.filter((b) => b.pedido_id === p.id).sort((a, b) => a.n - b.n);
       const ent = B.filter((b) => b.entrada_em && b.estado === "valido").length, val = B.filter((b) => b.estado === "valido").length;
@@ -95,14 +97,19 @@ export function criarEventos(ctx) {
         '<span class="ev-ent">' + (p.estado === "cancelado" ? '<span class="ev-chip chip-c">Cancelada</span>' : ent === val && val ? '<span class="ev-chip chip-ok">Entraram todos</span>' : ent ? ent + " de " + val + " entraram" : '<span class="muted">Por entrar</span>') + "</span>" +
         (g() ? '<span class="ev-nota muted">' + (p.nota_enviada_em ? "Email enviado " + esc(diaHora(p.nota_enviada_em)) : "Email por enviar") + "</span>" : "") + "</button>";
       if (aberto) {
-        x += '<div class="ev-bils">' + B.map((b) => '<div class="ev-bil"><span>' + esc(b.fase || "Bilhete") + " · " + b.n + " de " + b.de + "</span>" +
+        x += '<div class="ev-bils">' + B.map((b) => '<div class="ev-bil"><span>' + esc(b.fase || "Bilhete") + " · " + b.n + " de " + b.de + '<small class="ev-tit">' + (b.titular ? esc(b.titular) : "Sem nome") + "</small></span>" +
           (b.estado === "cancelado" ? '<span class="ev-chip chip-c">Cancelado</span>'
             : b.entrada_em ? '<span class="ev-chip chip-ok">Entrou às ' + esc(hora(b.entrada_em)) + (b.entrada_por ? " · " + esc(nomeDe(b.entrada_por) || "") : "") + "</span>" + (g() || b.entrada_por === S.eu.id ? ' <button class="lnk" data-acao="ev-anular" data-id="' + b.id + '">Anular entrada</button>' : "")
-            : '<button class="btn sec" data-acao="ev-dar" data-id="' + b.id + '">' + OK + "Dar entrada</button>") + "</div>").join("") +
+            : '<button class="btn sec" data-acao="ev-dar" data-id="' + b.id + '">' + OK + "Dar entrada</button>") +
+          (g() && b.estado === "valido" ? ' <button class="lnk" data-acao="ev-nome" data-id="' + b.id + '">' + (b.titular ? "Corrigir o nome" : "Pôr o nome") + "</button>" +
+            (b.entrada_em ? "" : ' <button class="lnk" data-acao="ev-reemitir" data-id="' + b.id + '">Trocar o código</button>') : "") +
+          (E.editar === b.id ? '<form class="ev-nome-form" data-id="' + b.id + '"><input id="ev-nome-in" maxlength="80" placeholder="Nome e apelido" value="' + esc(b.titular || "") + '"><button class="btn pri">Guardar</button><button type="button" class="btn sec" data-acao="ev-nome-nao">Cancelar</button></form>' : "") +
+          (E.reemitir === b.id ? '<div class="aviso ev-reem">O QR atual deste bilhete deixa de valer e é criado um código novo. Depois, envia outra vez o email ao cliente. <button class="btn pri" data-acao="ev-reemitir-sim" data-id="' + b.id + '">Trocar o código</button> <button class="btn sec" data-acao="ev-reemitir-nao">Cancelar</button></div>' : "") +
+          "</div>").join("") +
           (g() && p.estado === "ativo" ? '<div class="acts"><button class="lnk" data-acao="ev-reenviar" data-id="' + p.id + '">' + (p.nota_enviada_em ? "Reenviar o email ao cliente" : "Enviar o email só a este cliente") + "</button></div>" : "") + "</div>";
       }
       return x + "</div>";
-    }).join("") + (L.length ? "" : '<p class="muted">Nenhuma encomenda com esse número.</p>') + "</div></section>";
+    }).join("") + (L.length ? "" : '<p class="muted">Nenhuma encomenda com esse número ou nome.</p>') + "</div></section>";
     return h;
   }
 
@@ -114,7 +121,10 @@ export function criarEventos(ctx) {
       '<label class="campo"><span class="rot">Produtos do site que são bilhetes (o nome começa por)</span><input id="ev-prefixo" maxlength="120" value="' + val("ev-prefixo", e.prefixo) + '"></label>' +
       '<label class="campo"><span class="rot">Data e hora</span><input id="ev-inicio" type="datetime-local" value="' + val("ev-inicio", paraInput(e.inicio)) + '"></label>' +
       '<label class="campo"><span class="rot">O que acontece a essa hora</span><input id="ev-inicio-texto" maxlength="40" placeholder="Ex.: Abertura de portas" value="' + val("ev-inicio-texto", e.inicio_texto) + '"></label>' +
-      '<label class="campo"><span class="rot">Local</span><input id="ev-local" maxlength="200" placeholder="Ex.: nome do espaço, cidade" value="' + val("ev-local", e.local) + '"></label></div>' +
+      '<label class="campo"><span class="rot">Local</span><input id="ev-local" maxlength="200" placeholder="Ex.: nome do espaço, cidade" value="' + val("ev-local", e.local) + '"></label>' +
+      '<label class="campo"><span class="rot">Horário (opcional)</span><input id="ev-detalhe" maxlength="120" placeholder="Ex.: Evento das 10h às 17h" value="' + val("ev-detalhe", e.detalhe) + '"></label>' +
+      '<label class="campo"><span class="rot">Imagem do email e da página (endereço)</span><input id="ev-imagem" maxlength="300" placeholder="https://… ou img/…" value="' + val("ev-imagem", e.imagem) + '"></label>' +
+      '<label class="campo"><span class="rot">Cor de destaque</span><input id="ev-cor" type="color" value="' + esc(/^#[0-9a-fA-F]{6}$/.test(E.raw["ev-cor"] || e.cor || "") ? (E.raw["ev-cor"] || e.cor) : "#C8A46A") + '"></label></div>' +
       '<p class="nota-tab">A data, a hora e o local aparecem no email, no PDF e na página dos bilhetes.</p>' +
       '<label class="chk-txt"><input type="checkbox" id="ev-auto"' + (("ev-auto" in E.raw ? E.raw["ev-auto"] : e.enviar_auto) ? " checked" : "") + "> Enviar sozinho o email com os bilhetes a cada compra nova</label>" +
       '<label class="chk-txt"><input type="checkbox" id="ev-ativo"' + (("ev-ativo" in E.raw ? E.raw["ev-ativo"] : e.ativo) ? " checked" : "") + "> Evento ativo (as compras novas criam bilhetes)</label></section>" +
@@ -144,9 +154,10 @@ export function criarEventos(ctx) {
     try {
       const r = await api.eventos.entrada(E.atual, texto);
       const quem = r.fase ? r.fase + " · bilhete " + r.n + " de " + r.de + " · encomenda #" + r.numero : "";
-      if (r.resultado === "ok") { resultado("ok", "Entrada válida", quem); marcarLocal(r.id); }
-      else if (r.resultado === "ja_entrou") resultado("ja", "Já entrou às " + hora(r.entrada_em), quem + (r.entrada_por ? " · " + r.entrada_por : ""));
-      else if (r.resultado === "cancelado") resultado("mau", "Bilhete cancelado", quem);
+      const nome = r.titular ? r.titular : "Sem nome atribuído";
+      if (r.resultado === "ok") { resultado("ok", nome, "Entrada válida · confirmar com o documento · " + quem); marcarLocal(r.id); }
+      else if (r.resultado === "ja_entrou") resultado("ja", "Já entrou às " + hora(r.entrada_em), nome + " · " + quem + (r.entrada_por ? " · " + r.entrada_por : ""));
+      else if (r.resultado === "cancelado") resultado("mau", "Bilhete cancelado", nome + " · " + quem);
       else if (r.resultado === "outro_evento") resultado("mau", "Bilhete de outro evento", r.evento || "");
       else resultado("mau", "Código inválido", "Não é um bilhete deste evento.");
     } catch (e) { resultado("mau", navigator.onLine ? "Não foi possível confirmar" : "Sem rede", e.message || "Tenta outra vez."); L.ultimo = ""; }
@@ -246,6 +257,14 @@ export function criarEventos(ctx) {
         }).catch((e) => { el.disabled = false; falha(e); });
         return true;
       }
+      case "ev-nome": E.editar = el.dataset.id; E.reemitir = null; render(); setTimeout(() => document.getElementById("ev-nome-in")?.focus(), 30); return true;
+      case "ev-nome-nao": E.editar = null; render(); return true;
+      case "ev-reemitir": E.reemitir = el.dataset.id; E.editar = null; render(); return true;
+      case "ev-reemitir-nao": E.reemitir = null; render(); return true;
+      case "ev-reemitir-sim":
+        el.disabled = true;
+        api.eventos.gerir(el.dataset.id, "reemitir").then(() => { E.reemitir = null; toast("Código trocado. O QR antigo já não dá entrada; envia outra vez o email ao cliente."); return carregar(); }).catch((e) => { el.disabled = false; falha(e); });
+        return true;
       case "ev-guardar": {
         const e = ev(); if (!e) return true;
         const nome = (document.getElementById("ev-nome")?.value || "").trim(), prefixo = (document.getElementById("ev-prefixo")?.value || "").trim();
@@ -253,6 +272,8 @@ export function criarEventos(ctx) {
         const ini = document.getElementById("ev-inicio")?.value || "";
         const campos = { nome, prefixo, local: (document.getElementById("ev-local")?.value || "").trim(), inicio: ini ? new Date(ini).toISOString() : null,
           inicio_texto: (document.getElementById("ev-inicio-texto")?.value || "").trim() || "Início",
+          detalhe: (document.getElementById("ev-detalhe")?.value || "").trim(), imagem: (document.getElementById("ev-imagem")?.value || "").trim(),
+          cor: (document.getElementById("ev-cor")?.value || "#C8A46A").toUpperCase(),
           enviar_auto: !!document.getElementById("ev-auto")?.checked, ativo: !!document.getElementById("ev-ativo")?.checked,
           porteiros: [...document.querySelectorAll("[data-port]")].filter((x) => x.checked).map((x) => x.dataset.port) };
         api.eventos.guardar(e.id, campos).then((n) => { Object.assign(e, n); E.raw = {}; toast("Evento guardado."); render(); }).catch(falha);
@@ -266,15 +287,22 @@ export function criarEventos(ctx) {
     if (t.id === "ev-sel") { E.atual = t.value; E.dados = null; E.aberto = null; E.confirmar = false; render(); return true; }
     if (t.dataset?.port) { E.raw["ev-port"] = [...document.querySelectorAll("[data-port]")].filter((x) => x.checked).map((x) => x.dataset.port); return true; }
     if (t.id === "ev-auto" || t.id === "ev-ativo") { E.raw[t.id] = t.checked; return true; }
-    if (t.id === "ev-inicio") { E.raw[t.id] = t.value; return true; }
+    if (t.id === "ev-inicio" || t.id === "ev-cor") { E.raw[t.id] = t.value; return true; }
     return false;
   }
   function escrever(e) {
     const t = e.target;
     if (t.id === "ev-filtro") { E.filtro = t.value; setTimeout(() => { render(); const i = document.getElementById("ev-filtro"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); return true; }
-    if (["ev-nome", "ev-prefixo", "ev-local", "ev-inicio-texto"].includes(t.id)) { E.raw[t.id] = t.value; return true; }
+    if (["ev-nome", "ev-prefixo", "ev-local", "ev-inicio-texto", "ev-detalhe", "ev-imagem"].includes(t.id)) { E.raw[t.id] = t.value; return true; }
     return false;
   }
+  async function submeter(f) {
+    if (!f.classList?.contains("ev-nome-form")) return false;
+    const nome = (f.querySelector("input")?.value || "").trim();
+    try { await api.eventos.gerir(f.dataset.id, "nome", nome); E.editar = null; toast(nome ? "Nome guardado." : "Nome apagado."); await carregar(); }
+    catch (e) { falha(e); }
+    return true;
+  }
   function reiniciar() { if (L.el) fecharLeitor(); Object.assign(E, { lista: null, aPreparar: false, atual: null, dados: null, estado: null, tab: "vendas", raw: {}, aberto: null, filtro: "", confirmar: false, aEnviar: false, aTestar: false, modo: null }); }
-  return { vista, visivel, clique, mudar, escrever, reiniciar, preparar };
+  return { vista, visivel, clique, mudar, escrever, submeter, reiniciar, preparar };
 }

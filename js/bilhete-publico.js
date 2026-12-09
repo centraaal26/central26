@@ -31,36 +31,72 @@
     if (b) b.addEventListener("click", carregar);
   }
 
+  var atual = null, token = "";
+  function linhaInfo(rot, val) { return val ? '<div class="info-l"><span>' + esc(rot) + "</span><b>" + val + "</b></div>" : ""; }
   function mostrar(d) {
+    atual = d;
     var n = d.bilhetes.length, q = quando(d.inicio);
-    var h = logo + '<div><p class="eyebrow">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + "</p>" +
-      "<h1>" + esc(d.evento) + "</h1>" +
-      '<div class="meta">' + (q ? "<span><b>" + esc(q.dia) + "</b></span><span><b>" + esc(d.inicio_texto || "Início") + " às " + esc(q.hora) + "</b></span>" : "") + (d.local ? "<span>" + esc(d.local) + "</span>" : "") +
-      "<span>Encomenda n.º " + esc(d.numero) + "</span></div></div>";
+    if (/^#[0-9A-Fa-f]{6}$/.test(d.cor || "")) document.documentElement.style.setProperty("--accent", d.cor);
+    var faltam = d.bilhetes.filter(function (b) { return !b.titular && b.estado !== "cancelado"; }).length;
+    var img = d.imagem ? (/^https:\/\//.test(d.imagem) ? d.imagem : d.imagem.replace(/^\/+/, "")) : "";
+    var h = logo + (img ? '<img class="hero" src="' + esc(img) + '" alt="' + esc(d.evento) + '">' : "") +
+      '<div><p class="eyebrow">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + "</p><h1>" + esc(d.evento) + "</h1></div>" +
+      '<div class="info">' + linhaInfo("Data", q ? esc(q.dia) : "") +
+      linhaInfo("Horário", q ? esc((d.inicio_texto || "Início") + " às " + q.hora) + (d.detalhe ? "<br>" + esc(d.detalhe) : "") : esc(d.detalhe || "")) +
+      linhaInfo("Local", esc(d.local || "")) + linhaInfo("Encomenda", "n.º " + esc(d.numero)) + "</div>";
     if (d.estado === "cancelado") h += '<div class="aviso mau"><b>Esta encomenda foi cancelada.</b> Os bilhetes já não dão entrada.</div>';
+    else if (faltam) h += '<div class="aviso destaque"><b>' + (faltam === 1 ? "Falta o nome de 1 bilhete." : "Faltam os nomes de " + faltam + " bilhetes.") + "</b> Cada bilhete é pessoal: escreva o nome de quem o vai usar. O nome é confirmado à entrada com um documento e não pode ser mudado depois.</div>";
     h += '<div class="bilhetes">' + d.bilhetes.map(function (b) {
       var classe = b.estado === "cancelado" ? " cancelado" : b.usado ? " usado" : "";
       var selo = b.estado === "cancelado" ? "Cancelado" : b.usado ? "Já utilizado" : "";
+      var nome = b.titular ? '<div class="b-nome">' + esc(b.titular) + "</div>"
+        : b.estado === "cancelado" ? "" : '<form class="b-form" data-n="' + b.n + '"><label for="nome-' + b.n + '">Nome de quem usa este bilhete</label>' +
+          '<div class="b-linha"><input id="nome-' + b.n + '" name="nome" autocomplete="name" maxlength="80" placeholder="Nome e apelido" required><button type="submit">Guardar</button></div><p class="b-erro" role="alert"></p></form>';
       return '<section class="bilhete' + classe + '" aria-label="Bilhete ' + b.n + " de " + b.de + '">' +
         '<div class="b-topo"><span class="b-fase">' + esc(b.fase || "Bilhete") + '</span><span class="b-n">Bilhete ' + b.n + " de " + b.de + "</span></div>" +
+        '<div class="b-tit">' + nome + "</div>" +
         '<div class="b-corte"></div>' +
         '<div class="b-qr">' + qr(b.codigo) + (selo ? '<div class="b-selo"><span>' + selo + "</span></div>" : "") + "</div>" +
         '<div class="b-cod">' + esc(b.codigo) + "</div></section>";
     }).join("") + "</div>";
-    h += '<div class="aviso dicas-bloco"><ul class="dicas">' +
-      "<li>Mostre o código QR à entrada, no telemóvel ou impresso.</li>" +
-      "<li>Aumente o brilho do ecrã para a leitura ser mais rápida.</li>" +
-      "<li>Cada código só dá uma entrada: não o partilhe nem publique.</li>" +
-      (n > 1 ? "<li>Cada pessoa precisa do seu próprio código.</li>" : "") + "</ul></div>" +
+    h += '<div class="aviso dicas-bloco"><p class="dicas-t">Como entrar</p><ol class="dicas">' +
+      "<li>Cada bilhete é pessoal e fica em nome de quem o vai usar.</li>" +
+      "<li>Leve o documento de identificação: o nome é confirmado à entrada.</li>" +
+      "<li>Mostre o código QR no telemóvel ou impresso. Cada código só dá uma entrada: não o partilhe nem publique.</li></ol></div>" +
       '<div class="acoes"><button type="button" id="imprimir">Imprimir ou guardar em PDF</button></div>' +
-      '<p class="pe">Guarde o email com este link: é por ele que volta a abrir os bilhetes.</p>';
+      '<p class="pe">O nome serve só para a entrada e é apagado 30 dias depois do evento. Guarde o email com este link: é por ele que volta a abrir os bilhetes.</p>';
     raiz.innerHTML = h;
     document.getElementById("imprimir").addEventListener("click", function () { window.print(); });
+    Array.prototype.forEach.call(document.querySelectorAll(".b-form"), function (f) { f.addEventListener("submit", guardarNome); });
     document.title = d.evento + " · Bilhetes";
   }
 
+  function guardarNome(e) {
+    e.preventDefault();
+    var f = e.currentTarget, inp = f.querySelector("input"), btn = f.querySelector("button"), err = f.querySelector(".b-erro");
+    var nome = inp.value.replace(/\s+/g, " ").trim();
+    err.textContent = "";
+    if (nome.length < 2 || !/[A-Za-zÀ-ÿ]/.test(nome)) { err.textContent = "Escreva o nome e o apelido da pessoa."; return; }
+    if (f.dataset.confirmar !== nome) {
+      f.dataset.confirmar = nome; btn.textContent = "Confirmar";
+      err.textContent = "Confirme o nome «" + nome + "». Depois de guardado, não pode ser mudado.";
+      return;
+    }
+    btn.disabled = true; btn.textContent = "A guardar…";
+    fetch(URL_SB + "/rest/v1/rpc/ev_titular_publico", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: CHAVE, Authorization: "Bearer " + CHAVE },
+      body: JSON.stringify({ p_token: token, p_n: Number(f.dataset.n), p_nome: nome }),
+      referrerPolicy: "no-referrer",
+    }).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r || r.erro) { err.textContent = (r && r.erro) || "Não foi possível guardar. Tente outra vez."; btn.disabled = false; btn.textContent = "Guardar"; delete f.dataset.confirmar; return; }
+      atual.bilhetes.forEach(function (b) { if (String(b.n) === f.dataset.n) b.titular = r.titular; });
+      mostrar(atual);
+    }).catch(function () { err.textContent = "Sem ligação. Tente outra vez."; btn.disabled = false; btn.textContent = "Confirmar"; });
+  }
+
   function carregar() {
-    var token = decodeURIComponent((location.hash || "").replace(/^#/, "")).trim();
+    token = decodeURIComponent((location.hash || "").replace(/^#/, "")).trim();
     if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) {
       mensagem("Link incompleto", "Este link não tem o código dos bilhetes. Abra-o outra vez a partir do email da encomenda, sem cortar nenhuma parte.");
       return;

@@ -590,7 +590,7 @@ export function criarApi() {
       async carregar(evento) {
         const [p, b] = await Promise.all([
           todas(() => sb.from("ev_pedidos").select("id, evento_id, woo_id, numero, estado, nota_enviada_em, criado_em").eq("evento_id", evento).order("criado_em")),
-          todas(() => sb.from("ev_bilhetes").select("id, pedido_id, evento_id, fase, n, de, estado, entrada_em, entrada_por, entrada_modo").eq("evento_id", evento).order("criado_em")),
+          todas(() => sb.from("ev_bilhetes").select("id, pedido_id, evento_id, fase, n, de, estado, entrada_em, entrada_por, entrada_modo, titular").eq("evento_id", evento).order("criado_em")),
         ]);
         return { evento_id: evento, pedidos: p, bilhetes: b };
       },
@@ -600,6 +600,7 @@ export function criarApi() {
       async enviar(evento, pedidos) { return invocar("woo", { acao: "bilhetes_enviar", evento_id: evento, pedidos: pedidos || null }); },
       async teste(evento) { return invocar("woo", { acao: "bilhetes_teste", evento_id: evento }); },
       async modo() { return invocar("woo", { acao: "bilhetes_modo" }); },
+      async gerir(bilhete, acao, nome) { return ok(await sb.rpc("ev_gerir_bilhete", { p_bilhete: bilhete, p_acao: acao, p_nome: nome ?? null })); },
     },
     // Loja online da TwentySix (script 33 e função «woo»)
     woo: {

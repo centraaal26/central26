@@ -189,6 +189,12 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
       const para = txt(o?.billing?.email, 160);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) throw new Error("a encomenda não tem email do cliente");
       const link = base + "bilhete.html#" + x.token;
+      // o primeiro bilhete fica em nome do comprador (os outros, o cliente atribui na página)
+      const comprador = txt([o?.billing?.first_name, o?.billing?.last_name].filter(Boolean).join(" "), 80);
+      if (comprador.length >= 2 && !d.bilhetes?.[0]?.titular) {
+        await admin.rpc("ev_titular_comprador", { p_pedido: x.pedido_id, p_nome: comprador });
+        if (d.bilhetes?.[0]) d.bilhetes[0].titular = comprador;
+      }
       if (chaveEmail()) {
         await enviarEmail(d, { para, nome: txt(o?.billing?.first_name, 60), link, base, google: null });
         // registo na encomenda do site (nota interna, o cliente não a recebe)
@@ -216,11 +222,12 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
 }
 // email de exemplo para quem está a usar a Central (código fictício, não dá entrada)
 async function bilheteTeste(eventoId: string, para: string) {
-  const { data: e } = await admin.from("ev_eventos").select("nome, inicio, inicio_texto, local").eq("id", eventoId).maybeSingle();
+  const { data: e } = await admin.from("ev_eventos").select("nome, inicio, inicio_texto, local, imagem, cor, detalhe").eq("id", eventoId).maybeSingle();
   if (!e) throw new Error("Evento não encontrado.");
   const base = baseApp();
-  await enviarEmail({ evento: e.nome, inicio: e.inicio, inicio_texto: e.inicio_texto, local: e.local, numero: "EXEMPLO",
-    bilhetes: [{ fase: "Exemplo", n: 1, de: 1, codigo: "C26-EXEMPLONAOVALIDO" }] }, { para, nome: "", link: base + "bilhete.html", base, google: null });
+  await enviarEmail({ evento: e.nome, inicio: e.inicio, inicio_texto: e.inicio_texto, local: e.local, numero: "EXEMPLO", imagem: e.imagem, cor: e.cor, detalhe: e.detalhe,
+    bilhetes: [{ fase: "Exemplo", n: 1, de: 2, codigo: "C26-EXEMPLONAOVALIDO", titular: "Nome do Comprador" }, { fase: "Exemplo", n: 2, de: 2, codigo: "C26-EXEMPLONAOVALID2", titular: null }] },
+    { para, nome: "", link: base + "bilhete.html", base, google: null });
   return { ok: true, para };
 }
 async function envioAutomatico(cfg: Obj) {

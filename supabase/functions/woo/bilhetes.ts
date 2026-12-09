@@ -4,8 +4,8 @@
 import QRCode from "npm:qrcode@1.5.4";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 
-export type Bilhete = { fase: string; n: number; de: number; codigo: string; estado?: string };
-export type Pedido = { evento: string; inicio: string | null; inicio_texto?: string; local: string; numero: string; bilhetes: Bilhete[] };
+export type Bilhete = { fase: string; n: number; de: number; codigo: string; estado?: string; titular?: string | null };
+export type Pedido = { evento: string; inicio: string | null; inicio_texto?: string; local: string; numero: string; bilhetes: Bilhete[]; imagem?: string; cor?: string; detalhe?: string };
 
 const LISBOA = { timeZone: "Europe/Lisbon" } as const;
 export function dataLonga(iso: string | null) {
@@ -48,8 +48,10 @@ export async function pdfBilhetes(p: Pedido, qrs: Uint8Array[], logo: Uint8Array
     if (p.local) { pg.drawText(p.local, { x: 22, y, size: 9.5, font: normal, color: tinta }); y -= 13; }
     y -= 4;
     pg.drawText(b.fase || "Bilhete", { x: 22, y, size: 11, font: negrito, color: tinta });
+    y -= 14;
+    pg.drawText(b.titular ? "Nome: " + b.titular : "Nome por atribuir na página dos bilhetes", { x: 22, y, size: 9.5, font: b.titular ? negrito : normal, color: b.titular ? tinta : cinza });
     const qr = await doc.embedPng(qrs[i]);
-    const lado = 190, qx = (W - lado) / 2, qy = 70;
+    const lado = 176, qx = (W - lado) / 2, qy = 62;
     pg.drawImage(qr, { x: qx, y: qy, width: lado, height: lado });
     const cod = b.codigo;
     pg.drawText(cod, { x: (W - normal.widthOfTextAtSize(cod, 9)) / 2, y: qy - 14, size: 9, font: normal, color: cinza });
@@ -60,46 +62,56 @@ export async function pdfBilhetes(p: Pedido, qrs: Uint8Array[], logo: Uint8Array
 }
 
 // ---------- email ----------
-export function htmlEmail(p: Pedido, o: { nome?: string; link: string; logoUrl: string; google?: string | null }) {
-  const n = p.bilhetes.length;
-  const quando = [dataLonga(p.inicio), p.inicio ? (p.inicio_texto || "Início") + " às " + hora(p.inicio) : ""].filter(Boolean).join(" · ");
+const corOk = (c?: string) => (/^#[0-9A-Fa-f]{6}$/.test(String(c || "")) ? String(c) : "#C8A46A");
+export function htmlEmail(p: Pedido, o: { nome?: string; link: string; logoUrl: string; imagemUrl?: string; google?: string | null }) {
+  const n = p.bilhetes.length, cor = corOk(p.cor);
+  const F = "Helvetica,Arial,sans-serif";
+  const faltam = p.bilhetes.filter((b) => !b.titular).length;
+  const linha = (rot: string, val: string) => val ? '<tr><td style="padding:7px 0;border-top:1px solid #2a2725;font:700 11px ' + F + ';letter-spacing:.12em;text-transform:uppercase;color:#8f8981;width:118px;vertical-align:top">' + rot + '</td>' +
+    '<td style="padding:7px 0;border-top:1px solid #2a2725;font:400 15px/1.4 ' + F + ';color:#f4f1ec">' + val + "</td></tr>" : "";
   const card = (b: Bilhete, i: number) =>
-    '<tr><td style="padding:0 0 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f4ef;border-radius:14px">' +
-    '<tr><td style="padding:16px 20px 10px;font:700 16px Helvetica,Arial,sans-serif;color:#151413">' + esc(b.fase || "Bilhete") +
-    '<span style="float:right;font:400 13px Helvetica,Arial,sans-serif;color:#6b655e">Bilhete ' + b.n + " de " + b.de + "</span></td></tr>" +
-    '<tr><td align="center" style="padding:6px 20px 4px"><img src="cid:qr' + i + '" width="240" height="240" alt="Código QR do bilhete ' + b.n + '" style="display:block;width:240px;height:240px;border:0"></td></tr>' +
-    '<tr><td align="center" style="padding:4px 20px 16px;font:500 12px Menlo,Consolas,monospace;color:#6b655e;letter-spacing:.04em">' + esc(b.codigo) + "</td></tr></table></td></tr>";
-  const botao = (href: string, texto: string, escuro: boolean) =>
-    '<a href="' + esc(href) + '" style="display:inline-block;padding:13px 22px;border-radius:999px;font:700 15px Helvetica,Arial,sans-serif;text-decoration:none;' +
-    (escuro ? "background:#151413;color:#ffffff" : "background:#ffffff;color:#151413;border:1px solid #151413") + '">' + texto + "</a>";
-  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>' + esc(p.evento) + "</title></head>" +
-    '<body style="margin:0;padding:0;background:#ece8e1">' +
-    '<div style="display:none;max-height:0;overflow:hidden">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + " para " + esc(p.evento) + (quando ? " · " + esc(quando) : "") + "</div>" +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ece8e1"><tr><td align="center" style="padding:24px 12px">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:18px;overflow:hidden">' +
-    '<tr><td style="background:#0e0d0c;padding:22px 24px"><img src="' + esc(o.logoUrl) + '" width="96" alt="TwentySix" style="display:block;width:96px;height:auto;border:0"></td></tr>' +
-    '<tr><td style="background:#0e0d0c;padding:4px 24px 26px">' +
-    '<div style="font:700 12px Helvetica,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#c8a46a">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + "</div>" +
-    '<div style="font:800 34px/1.05 Helvetica,Arial,sans-serif;text-transform:uppercase;color:#f4f1ec;margin:6px 0 10px">' + esc(p.evento) + "</div>" +
-    (quando ? '<div style="font:600 15px Helvetica,Arial,sans-serif;color:#f4f1ec">' + esc(quando) + "</div>" : "") +
-    (p.local ? '<div style="font:400 15px Helvetica,Arial,sans-serif;color:#a8a29a">' + esc(p.local) + "</div>" : "") +
-    '<div style="font:400 13px Helvetica,Arial,sans-serif;color:#a8a29a;margin-top:2px">Encomenda n.º ' + esc(p.numero) + "</div></td></tr>" +
-    '<tr><td style="padding:24px 24px 4px;font:400 15px/1.5 Helvetica,Arial,sans-serif;color:#151413">' + (o.nome ? "Olá " + esc(o.nome) + "," : "Olá,") +
-    "<br>obrigado pela sua compra. " + (n === 1 ? "Aqui está o seu bilhete." : "Aqui estão os seus bilhetes, um código por pessoa.") + "</td></tr>" +
-    '<tr><td style="padding:16px 24px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + p.bilhetes.map(card).join("") + "</table></td></tr>" +
-    '<tr><td align="center" style="padding:4px 24px 8px">' + botao(o.link, "Abrir os bilhetes no telemóvel", true) + "</td></tr>" +
-    (o.google ? '<tr><td align="center" style="padding:6px 24px 8px">' + botao(o.google, "Guardar no Google Wallet", false) + "</td></tr>" : "") +
-    '<tr><td style="padding:16px 24px 24px;font:400 13.5px/1.55 Helvetica,Arial,sans-serif;color:#6b655e">' +
-    "Apresente o código QR à entrada, no telemóvel ou impresso. Os bilhetes também seguem em PDF, em anexo.<br>" +
-    "Cada código só dá uma entrada: não o partilhe nem publique.</td></tr>" +
-    '<tr><td style="background:#f7f4ef;padding:16px 24px;font:400 12px Helvetica,Arial,sans-serif;color:#8a847b">TwentySix · <a href="https://twentysix.pt" style="color:#8a847b">twentysix.pt</a><br>Recebeu este email porque comprou bilhetes na loja online da TwentySix.</td></tr>' +
+    '<tr><td style="padding:0 0 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:14px;border-left:6px solid ' + cor + '">' +
+    '<tr><td style="padding:16px 20px 2px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' +
+    '<td style="font:800 17px ' + F + ';color:#111111;text-transform:uppercase;letter-spacing:.02em">' + esc(b.fase || "Bilhete") + "</td>" +
+    '<td align="right" style="font:600 13px ' + F + ';color:#77706a;white-space:nowrap">Bilhete ' + b.n + " de " + b.de + "</td></tr></table></td></tr>" +
+    '<tr><td style="padding:2px 20px 0;font:400 14px ' + F + ';color:' + (b.titular ? "#111111" : "#9a2f63") + '">' + (b.titular ? "<b>" + esc(b.titular) + "</b>" : "Nome por atribuir") + "</td></tr>" +
+    '<tr><td align="center" style="padding:12px 20px 4px"><img src="cid:qr' + i + '" width="200" height="200" alt="Código QR do bilhete ' + b.n + '" style="display:block;width:200px;height:200px;border:0"></td></tr>' +
+    '<tr><td align="center" style="padding:2px 20px 16px;font:500 12px Menlo,Consolas,monospace;color:#77706a;letter-spacing:.06em">' + esc(b.codigo) + "</td></tr></table></td></tr>";
+  const passo = (num: string, txt: string) => '<tr><td style="padding:6px 12px 6px 0;vertical-align:top;width:28px"><div style="width:24px;height:24px;border-radius:12px;background:' + cor + ';color:#ffffff;font:800 13px/24px ' + F + ';text-align:center">' + num + "</div></td>" +
+    '<td style="padding:8px 0 6px;font:400 14.5px/1.5 ' + F + ';color:#d9d4cc">' + txt + "</td></tr>";
+  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"><title>' + esc(p.evento) + "</title></head>" +
+    '<body style="margin:0;padding:0;background:#0b0a09">' +
+    '<div style="display:none;max-height:0;overflow:hidden;opacity:0">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + " para " + esc(p.evento) + " · " + esc(dataLonga(p.inicio)) + "</div>" +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0a09"><tr><td align="center" style="padding:28px 12px 36px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">' +
+    '<tr><td align="center" style="padding:0 0 22px"><img src="' + esc(o.logoUrl) + '" width="104" alt="TwentySix" style="display:block;width:104px;height:auto;border:0"></td></tr>' +
+    '<tr><td style="background:#151413;border-radius:20px;overflow:hidden">' +
+    (o.imagemUrl ? '<img src="' + esc(o.imagemUrl) + '" width="560" alt="' + esc(p.evento) + '" style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:20px 20px 0 0">' : "") +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' +
+    '<tr><td style="padding:26px 28px 6px">' +
+    '<div style="font:800 12px ' + F + ';letter-spacing:.18em;text-transform:uppercase;color:' + cor + '">' + (n === 1 ? "Bilhete confirmado" : n + " bilhetes confirmados") + "</div>" +
+    '<div style="font:800 30px/1.1 ' + F + ';color:#ffffff;margin:8px 0 6px;text-transform:uppercase;letter-spacing:.01em">' + esc(p.evento) + "</div>" +
+    '<div style="font:400 15px/1.5 ' + F + ';color:#bdb6ad">' + (o.nome ? "Olá " + esc(o.nome) + ", obrigado pela sua compra." : "Obrigado pela sua compra.") + "</div></td></tr>" +
+    '<tr><td style="padding:14px 28px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' +
+    linha("Data", esc(dataLonga(p.inicio))) + linha("Horário", p.inicio ? esc((p.inicio_texto || "Início") + " às " + hora(p.inicio)) + (p.detalhe ? "<br>" + esc(p.detalhe) : "") : esc(p.detalhe || "")) +
+    linha("Local", esc(p.local)) + linha("Encomenda", "n.º " + esc(p.numero)) + "</table></td></tr>" +
+    '<tr><td style="padding:18px 28px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + p.bilhetes.map(card).join("") + "</table></td></tr>" +
+    '<tr><td align="center" style="padding:6px 28px 6px"><a href="' + esc(o.link) + '" style="display:inline-block;padding:15px 30px;border-radius:999px;background:' + cor + ';color:#ffffff;font:800 15px ' + F + ';text-decoration:none;letter-spacing:.02em">' + (faltam ? "Atribuir nomes e ver os bilhetes" : "Abrir os bilhetes") + "</a></td></tr>" +
+    (o.google ? '<tr><td align="center" style="padding:8px 28px 4px"><a href="' + esc(o.google) + '" style="font:600 14px ' + F + ';color:#ffffff">Guardar no Google Wallet</a></td></tr>' : "") +
+    '<tr><td style="padding:22px 28px 6px;font:800 12px ' + F + ';letter-spacing:.16em;text-transform:uppercase;color:#8f8981">Como entrar</td></tr>' +
+    '<tr><td style="padding:0 28px 22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' +
+    passo("1", faltam ? "Atribua o nome de cada pessoa na página dos bilhetes. Cada bilhete é pessoal e o nome não pode ser mudado depois." : "Cada bilhete é pessoal e está em nome de quem o vai usar.") +
+    passo("2", "Leve o documento de identificação: o nome é confirmado à entrada.") +
+    passo("3", "Mostre o código QR no telemóvel ou impresso (o PDF segue em anexo). Cada código só dá uma entrada.") +
+    "</table></td></tr></table></td></tr>" +
+    '<tr><td align="center" style="padding:22px 20px 0;font:400 12px/1.6 ' + F + ';color:#77706a">Não partilhe este email nem os códigos: quem chegar primeiro com um código usa a entrada.<br>TwentySix · <a href="https://twentysix.pt" style="color:#77706a">twentysix.pt</a></td></tr>' +
     "</table></td></tr></table></body></html>";
 }
 
 export function textoEmail(p: Pedido, o: { nome?: string; link: string }) {
   const quando = [dataLonga(p.inicio), p.inicio ? (p.inicio_texto || "Início") + " às " + hora(p.inicio) : ""].filter(Boolean).join(" · ");
   return (o.nome ? "Olá " + o.nome + "," : "Olá,") + "\n\nObrigado pela sua compra. " + p.evento + (quando ? " · " + quando : "") + (p.local ? " · " + p.local : "") + ".\n\n" +
-    "Os seus bilhetes (encomenda n.º " + p.numero + "): " + o.link + "\n\n" + p.bilhetes.map((b) => "Bilhete " + b.n + " de " + b.de + " · " + (b.fase || "") + " · " + b.codigo).join("\n") +
+    "Os seus bilhetes (encomenda n.º " + p.numero + "): " + o.link + "\n\n" + p.bilhetes.map((b) => "Bilhete " + b.n + " de " + b.de + " · " + (b.fase || "") + " · " + (b.titular || "nome por atribuir") + " · " + b.codigo).join("\n") +
     "\n\nApresente o código QR à entrada, no telemóvel ou impresso. Cada código só dá uma entrada.\n\nTwentySix · twentysix.pt";
 }
 
@@ -120,8 +132,8 @@ export async function enviarEmail(p: Pedido, o: { para: string; nome?: string; l
   const n = validos.length;
   const corpo: Record<string, unknown> = {
     from: remetente, to: [o.para],
-    subject: (n === 1 ? "O seu bilhete" : "Os seus bilhetes") + " · " + p.evento,
-    html: htmlEmail(P, { nome: o.nome, link: o.link, logoUrl: o.base + "img/logo-twentysix-branco.png", google: o.google }),
+    subject: (n === 1 ? "O seu bilhete" : "Os seus bilhetes") + " para " + p.evento + (p.inicio ? " · " + dataLonga(p.inicio).replace(/^[^,]+, /, "") : ""),
+    html: htmlEmail(P, { nome: o.nome, link: o.link, logoUrl: o.base + "img/logo-twentysix-branco.png", imagemUrl: p.imagem ? (/^https:\/\//.test(p.imagem) ? p.imagem : o.base + p.imagem.replace(/^\/+/, "")) : "", google: o.google }),
     text: textoEmail(P, { nome: o.nome, link: o.link }),
     attachments: [
       ...qrs.map((q, i) => ({ filename: "qr-" + (i + 1) + ".png", content: b64(q), content_id: "qr" + i })),

@@ -18,12 +18,24 @@
       return { dia: dia.charAt(0).toUpperCase() + dia.slice(1), hora: hora };
     } catch (e) { return ""; }
   }
-  function qr(texto) {
-    var q = qrcode(0, "M");
-    q.addData(texto);
-    q.make();
-    return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true, alt: "Código QR do bilhete" });
+  // QR desenhado: módulos redondos e olhos arredondados (o mesmo desenho do email e do PDF); correção de erros Q
+  function rr(x, y, w, h, r) {
+    return "M" + (x + r) + " " + y + "h" + (w - 2 * r) + "a" + r + " " + r + " 0 0 1 " + r + " " + r + "v" + (h - 2 * r) + "a" + r + " " + r + " 0 0 1 " + (-r) + " " + r +
+      "h" + (2 * r - w) + "a" + r + " " + r + " 0 0 1 " + (-r) + " " + (-r) + "v" + (2 * r - h) + "a" + r + " " + r + " 0 0 1 " + r + " " + (-r) + "z";
   }
+  function qr(texto) {
+    var q = qrcode(0, "Q");
+    q.addData(texto, /^[0-9A-Z $%*+\-.\/:]+$/.test(texto) ? "Alphanumeric" : "Byte");
+    q.make();
+    var n = q.getModuleCount(), m = 1, d = "", olhos = [[0, 0], [n - 7, 0], [0, n - 7]];
+    function emOlho(x, y) { for (var i = 0; i < 3; i++) if (x >= olhos[i][0] && x < olhos[i][0] + 7 && y >= olhos[i][1] && y < olhos[i][1] + 7) return true; return false; }
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (q.isDark(y, x) && !emOlho(x, y)) d += rr(x + m + 0.05, y + m + 0.05, 0.9, 0.9, 0.4);
+    var o = "";
+    for (var i = 0; i < 3; i++) { var ox = olhos[i][0] + m, oy = olhos[i][1] + m; o += rr(ox, oy, 7, 7, 2.1) + rr(ox + 1, oy + 1, 5, 5, 1.3) + rr(ox + 2, oy + 2, 3, 3, 0.85); }
+    var t = n + 2 * m;
+    return '<svg viewBox="0 0 ' + t + " " + t + '" role="img" aria-label="Código QR do bilhete"><path fill="#000" d="' + d + '"/><path fill="#000" fill-rule="evenodd" d="' + o + '"/></svg>';
+  }
+  function codigoVisivel(c) { var x = String(c || "").replace(/^C26-/, ""); return x.length === 8 ? x.slice(0, 4) + " " + x.slice(4) : x; }
   function mensagem(titulo, texto, repetir) {
     raiz.innerHTML = logo + '<div><p class="eyebrow">Bilhetes</p><h1>' + esc(titulo) + "</h1></div>" +
       '<div class="aviso">' + texto + "</div>" + (repetir ? '<div class="acoes"><button type="button" id="repetir">Tentar outra vez</button></div>' : "");
@@ -57,11 +69,10 @@
         : b.estado === "cancelado" ? "" : '<form class="b-form" data-n="' + b.n + '"><label for="nome-' + b.n + '">Nome de quem usa este bilhete</label>' +
           '<div class="b-linha"><input id="nome-' + b.n + '" name="nome" autocomplete="name" maxlength="80" placeholder="Nome e apelido" required><button type="submit">Guardar</button></div><p class="b-erro" role="alert"></p></form>';
       return '<section class="bilhete' + classe + '" aria-label="Bilhete ' + b.n + " de " + b.de + '">' +
-        '<div class="b-topo"><span class="b-fase">' + esc(b.fase || "Bilhete") + '</span><span class="b-n">Bilhete ' + b.n + " de " + b.de + "</span></div>" +
+        '<div class="b-topo"><span class="b-fase">' + esc(b.fase || "Bilhete") + '</span><span class="b-n">' + b.n + " / " + b.de + "</span></div>" +
         '<div class="b-tit">' + nome + "</div>" +
-        '<div class="b-corte"></div>' +
         '<div class="b-qr">' + qr(b.codigo) + (selo ? '<div class="b-selo"><span>' + selo + "</span></div>" : "") + "</div>" +
-        '<div class="b-cod">' + esc(b.codigo) + "</div></section>";
+        '<div class="b-codl">Código</div><div class="b-cod">' + esc(codigoVisivel(b.codigo)) + "</div></section>";
     }).join("") + "</div>";
     h += '<div class="aviso dicas-bloco"><p class="dicas-t">Como entrar</p><ol class="dicas">' +
       "<li>Cada bilhete é pessoal e fica em nome de quem o vai usar.</li>" +

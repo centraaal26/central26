@@ -544,6 +544,8 @@ A chave em `js/config.js` é a chave **publishable**, pública por natureza. **N
 - **Ao vivo:** entradas por hora, por fase e as últimas entradas, atualizadas em tempo real (`ev_entradas_log`) em todos os telemóveis.
 - **Vendas** (direção): receita, vendas por dia, por fase e origem, por forma de pagamento (`ev_vendas`; a equipa não lê os valores).
 - **Aviso de venda:** cada compra no site manda uma notificação à direção.
+- **Códigos curtos (script 57):** 8 caracteres sem símbolos que se confundem (2-9 e A-Z sem I, L, O, U), mostrados como «7K4M 9QXD»; à porta aceita minúsculas, espaços e hífenes (`ev_codigo_lido`). O QR leva «C26-» + o código.
+- **Desenho dos bilhetes:** letra Montserrat (a do site da TwentySix, em `fonts/`, licença OFL), cantos vivos e QR com módulos redondos e olhos arredondados (correção de erros Q), igual na página, no email, no PDF e na Central.
 - **Página dos bilhetes noutro endereço:** `PAGINA_BILHETES` em `js/config.js` e o segredo `BILHETES_PAGINA` da função «woo».
 
 ### Acesso de programador (script 55)

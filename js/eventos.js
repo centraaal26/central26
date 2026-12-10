@@ -17,13 +17,21 @@ const PAGAMENTOS = [["dinheiro", "Dinheiro"], ["mbway", "MB WAY"], ["cartao", "C
 const linkBilhetes = (token) => (PAGINA_BILHETES || location.origin + location.pathname.replace(/[^/]*$/, "") + "bilhete.html") + "#" + token;
 let qrLib = null;
 const carregarQrLib = () => qrLib || (qrLib = new Promise((ok, ko) => { if (window.qrcode) return ok(); const s = document.createElement("script"); s.src = "vendor/qrcode-generator-1.4.4.min.js"; s.onload = ok; s.onerror = () => { qrLib = null; ko(new Error("Não foi possível gerar o QR.")); }; document.head.appendChild(s); }));
+// QR desenhado como nos bilhetes: módulos redondos e olhos arredondados
+const rr = (x, y, w, h, r) => "M" + (x + r) + " " + y + "h" + (w - 2 * r) + "a" + r + " " + r + " 0 0 1 " + r + " " + r + "v" + (h - 2 * r) + "a" + r + " " + r + " 0 0 1 " + -r + " " + r +
+  "h" + (2 * r - w) + "a" + r + " " + r + " 0 0 1 " + -r + " " + -r + "v" + (2 * r - h) + "a" + r + " " + r + " 0 0 1 " + r + " " + -r + "z";
 function qrSvg(texto) {
   if (!window.qrcode) return "";
-  const q = window.qrcode(0, "M"); q.addData(texto); q.make();
-  const n = q.getModuleCount(), m = 2; let d = "";
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += "M" + (x + m) + " " + (y + m) + "h1v1h-1z";
-  return '<svg class="ev-qr" viewBox="0 0 ' + (n + 2 * m) + " " + (n + 2 * m) + '" shape-rendering="crispEdges" role="img" aria-label="Código QR com o link dos bilhetes"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+  const q = window.qrcode(0, "Q"); q.addData(texto); q.make();
+  const n = q.getModuleCount(), m = 2, olhos = [[0, 0], [n - 7, 0], [0, n - 7]];
+  const emOlho = (x, y) => olhos.some(([ox, oy]) => x >= ox && x < ox + 7 && y >= oy && y < oy + 7);
+  let d = "", o = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x) && !emOlho(x, y)) d += rr(x + m + 0.05, y + m + 0.05, 0.9, 0.9, 0.4);
+  for (const [ox, oy] of olhos) o += rr(ox + m, oy + m, 7, 7, 2.1) + rr(ox + m + 1, oy + m + 1, 5, 5, 1.3) + rr(ox + m + 2, oy + m + 2, 3, 3, 0.85);
+  return '<svg class="ev-qr" viewBox="0 0 ' + (n + 2 * m) + " " + (n + 2 * m) + '" role="img" aria-label="Código QR com o link dos bilhetes"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#000"/><path fill-rule="evenodd" d="' + o + '" fill="#000"/></svg>';
 }
+// o que se lê ou escreve à porta → código guardado (igual a ev_codigo_lido na base de dados)
+const codigoLido = (t) => { const x = String(t || "").trim().replace(/^.*[#/=]/, "").replace(/^C26-/i, ""), y = x.replace(/[\s-]/g, ""); return y.length <= 10 ? y.toUpperCase() : x; };
 const paraInput = (iso) => { if (!iso) return ""; const d = new Date(iso); const z = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); };
 
 export function criarEventos(ctx) {
@@ -331,7 +339,7 @@ export function criarEventos(ctx) {
   }
   async function validarSemRede(texto) {
     if (!L.lista) { resultado("mau", "Sem rede", "Este telemóvel ainda não tem a lista do evento. Abre o leitor uma vez com rede antes de as portas abrirem."); L.ultimo = ""; return; }
-    const cod = String(texto).trim().replace(/^.*[#/=]/, "").replace(/^C26-/, "");
+    const cod = codigoLido(texto);
     const h = await sha256(cod), b = L.lista.find((x) => x.h === h);
     if (!b) { resultado("mau", "Código não reconhecido", "Sem rede · este código não está na lista guardada às " + hora(L.listaEm) + "."); return; }
     const quem = (b.fase || "Bilhete") + " · bilhete " + b.n + " de " + b.de + " · " + (/^\d/.test(b.numero || "") ? "#" : "") + (b.numero || "");
@@ -432,7 +440,7 @@ export function criarEventos(ctx) {
     el.innerHTML = '<div class="evl-topo"><div><b>' + esc(ev()?.nome || "Bilhetes") + '</b><span class="evl-cont"></span><span class="evl-rede"></span></div><button class="btn sec" data-evl="fechar">Fechar</button></div>' +
       '<div class="evl-video"><video playsinline muted autoplay></video><div class="evl-mira" aria-hidden="true"></div></div>' +
       '<div class="evl-res evl-espera"><b>Aponta a câmara ao código QR</b><span>A entrada fica registada logo que o código é lido.</span></div>' +
-      '<form class="evl-man" data-evl="manual"><input name="cod" autocomplete="off" placeholder="Ou escreve o código do bilhete (C26-…)" aria-label="Código do bilhete"><button class="btn sec">Confirmar</button></form>';
+      '<form class="evl-man" data-evl="manual"><input name="cod" autocomplete="off" placeholder="Ou escreve o código (8 letras e números)" aria-label="Código do bilhete" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="24"><button class="btn sec">Confirmar</button></form>';
     document.body.appendChild(el); L.el = el; contador();
     window.addEventListener("online", aoLigar); window.addEventListener("offline", aoDesligar);
     prepararLista().then(sincronizarFila);

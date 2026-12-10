@@ -358,7 +358,7 @@ export function criarDemo() {
         async carregar(evento) { return structuredClone({ evento_id: evento, pedidos: d().pedidos.filter((p) => p.evento_id === evento), bilhetes: d().bilhetes.filter((b) => b.evento_id === evento).map(semCod) }); },
         async guardar(id, campos) { const e = d().eventos.find((x) => x.id === id); Object.assign(e, campos); return structuredClone(e); },
         async entrada(evento, codigo) {
-          const c = String(codigo || "").trim().replace(/^.*[#/=]/, "").replace(/^C26-/, "");
+          const x = String(codigo || "").trim().replace(/^.*[#/=]/, "").replace(/^C26-/i, ""), y = x.replace(/[\s-]/g, ""), c = y.length <= 10 ? y.toUpperCase() : x;
           const b = d().bilhetes.find((x) => x.codigo === c); if (!b) return { resultado: "invalido" };
           const p = d().pedidos.find((x) => x.id === b.pedido_id), base = { numero: p.numero, fase: b.fase, n: b.n, de: b.de };
           base.titular = b.titular;

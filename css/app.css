@@ -2713,3 +2713,4 @@ body.protegida img{-webkit-user-drag:none}
 .ev-nome-form input{flex:1 1 220px;min-width:0;height:36px;border:1px solid var(--line-strong);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
 .ev-nome-form .btn{height:36px}
 .ev-reem{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.evl-mudar{align-self:flex-start;margin-top:8px;background:#fff!important;color:#1a1917!important;border-color:#fff!important}

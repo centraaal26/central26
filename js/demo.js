@@ -519,6 +519,7 @@ export function criarDemo() {
         db.perfis.push(p); gravar(db); emitir("perfis", "INSERT", p); return { ok: true, id: p.id, password: pass };
       }
       if (acao === "repor_password") return { ok: true, password: pass };
+      if (acao === "repor_2passos") return { ok: true };
       if (acao === "definir_ativo") { const p = db.perfis.find((x) => x.id === dados.id); p.ativo = !!dados.ativo; gravar(db); emitir("perfis", "UPDATE", p); return { ok: true }; }
       throw new Error("Ação desconhecida.");
     },

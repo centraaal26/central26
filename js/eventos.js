@@ -29,7 +29,7 @@ export function criarEventos(ctx) {
     if (!E.atual) return;
     if (g() && !E.modo) { E.modo = "a-ver"; api.eventos.modo().then((r) => { E.modo = r.email ? "email" : "site"; render(); }).catch(() => { E.modo = null; }); }
     E.estado = "a-carregar"; render();
-    try { E.dados = await api.eventos.carregar(E.atual); E.estado = "pronto"; }
+    try { E.dados = await api.eventos.carregar(E.atual); E.estado = "pronto"; if (L.el) contador(); }
     catch (e) { E.estado = "erro"; E.erro = e.message; }
     render();
   }
@@ -139,9 +139,10 @@ export function criarEventos(ctx) {
     if (window.jsQR) return Promise.resolve();
     return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "vendor/jsQR-1.4.0.min.js"; s.onload = ok; s.onerror = () => ko(new Error("Não foi possível carregar o leitor.")); document.head.appendChild(s); });
   }
-  function resultado(tipo, titulo, linha) {
+  function resultado(tipo, titulo, linha, mudar) {
     const r = L.el?.querySelector(".evl-res"); if (!r) return;
-    r.className = "evl-res evl-" + tipo; r.innerHTML = "<b>" + esc(titulo) + "</b>" + (linha ? "<span>" + esc(linha) + "</span>" : "");
+    r.className = "evl-res evl-" + tipo; r.innerHTML = "<b>" + esc(titulo) + "</b>" + (linha ? "<span>" + esc(linha) + "</span>" : "") +
+      (mudar ? '<button class="btn sec evl-mudar" data-evl="mudar" data-id="' + esc(mudar.id) + '">Passar a ler «' + esc(mudar.nome) + "»</button>" : "");
     try { navigator.vibrate?.(tipo === "ok" ? 80 : [60, 60, 60]); } catch { /* */ }
   }
   function contador() {
@@ -158,8 +159,17 @@ export function criarEventos(ctx) {
       if (r.resultado === "ok") { resultado("ok", nome, "Entrada válida · confirmar com o documento · " + quem); marcarLocal(r.id); }
       else if (r.resultado === "ja_entrou") resultado("ja", "Já entrou às " + hora(r.entrada_em), nome + " · " + quem + (r.entrada_por ? " · " + r.entrada_por : ""));
       else if (r.resultado === "cancelado") resultado("mau", "Bilhete cancelado", nome + " · " + quem);
-      else if (r.resultado === "outro_evento") resultado("mau", "Bilhete de outro evento", r.evento || "");
-      else resultado("mau", "Código inválido", "Não é um bilhete deste evento.");
+      else if (r.resultado === "outro_evento") {
+        const outro = (E.lista || []).find((x) => x.nome === r.evento && x.id !== E.atual);
+        resultado("mau", "Bilhete de outro evento", "Este bilhete é de «" + (r.evento || "outro evento") + "». Estás a ler para «" + (ev()?.nome || "") + "».",
+          outro ? { id: outro.id, nome: outro.nome } : null);
+      }
+      else {
+        const lido = String(texto).trim().replace(/^.*[#/=]/, "");
+        const exemplo = /EXEMPLO/i.test(lido);
+        resultado("mau", exemplo ? "Bilhete de exemplo" : "Código não reconhecido",
+          exemplo ? "Os QR do email de exemplo são fictícios e nunca dão entrada." : "Lido: " + (lido.length > 12 ? lido.slice(0, 10) + "…" : lido || "(vazio)") + " · não há nenhum bilhete com este código. Pode ser um código antigo que foi trocado.");
+      }
     } catch (e) { resultado("mau", navigator.onLine ? "Não foi possível confirmar" : "Sem rede", e.message || "Tenta outra vez."); L.ultimo = ""; }
     finally { setTimeout(() => { L.ocupado = false; }, 1200); }
   }
@@ -195,7 +205,16 @@ export function criarEventos(ctx) {
       '<div class="evl-res evl-espera"><b>Aponta a câmara ao código QR</b><span>A entrada fica registada logo que o código é lido.</span></div>' +
       '<form class="evl-man" data-evl="manual"><input name="cod" autocomplete="off" placeholder="Ou escreve o código do bilhete (C26-…)" aria-label="Código do bilhete"><button class="btn sec">Confirmar</button></form>';
     document.body.appendChild(el); L.el = el; contador();
-    el.addEventListener("click", (e) => { if (e.target.closest('[data-evl="fechar"]')) fecharLeitor(); });
+    el.addEventListener("click", (e) => {
+      if (e.target.closest('[data-evl="fechar"]')) fecharLeitor();
+      const m = e.target.closest('[data-evl="mudar"]');
+      if (m) {
+        E.atual = m.dataset.id; E.dados = null; E.aberto = null; E.confirmar = false; L.ultimo = "";
+        const t = L.el.querySelector(".evl-topo b"); if (t) t.textContent = ev()?.nome || "Bilhetes";
+        resultado("espera", "Aponta a câmara ao código QR", "Agora estás a ler para «" + (ev()?.nome || "") + "».");
+        render();
+      }
+    });
     el.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); const i = e.target.cod; const v = i.value.trim(); if (v) { L.ultimo = ""; processar(v); i.value = ""; } });
     document.addEventListener("keydown", teclaLeitor);
     try {

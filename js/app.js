@@ -1124,7 +1124,7 @@ function vistaPessoa(p) {
     (dele.length ? dele.map((t) => linhaTarefa(t, { marca: true, freq: true, compacta: true, semResp: true })).join("") : '<div class="vazio-linha">Sem tarefas por fazer.</div>') + "</div></section>";
   const feed = S.atividade.filter((a) => a.autor_id === p.id).slice(0, 15);
   h += "<section><h2>Atividade recente</h2>" + feedHTML(feed, true) + "</section>";
-  if (g && p.id !== S.eu.id && (p.papel !== "ceo" || S.eu.papel === "ceo")) {
+  if (g && p.id !== S.eu.id && (p.papel !== "ceo" || S.eu.papel === "ceo" || S.eu.dev)) {
     h += '<section class="cartao-sec"><h3>Gerir conta</h3><form class="form" id="form-pessoa" data-id="' + p.id + '">' +
       '<div class="campos-2"><div class="campo"><label for="ep-cargo">Cargo</label><input id="ep-cargo" value="' + esc(p.cargo) + '"></div>' +
       '<div class="campo"><label for="ep-tel">Telefone</label><input id="ep-tel" type="tel" value="' + esc(p.telefone) + '"></div></div>' +
@@ -1136,6 +1136,7 @@ function vistaPessoa(p) {
       '</select><small class="ajuda">Vê as tarefas desta pessoa, pode dar-lhe tarefas e aprova as que o assistente propuser.</small></div></div>' +
       (!["ceo", "admin"].includes(p.papel) ? '<label class="chk-txt"><input type="checkbox" id="ep-restrito"' + (p.restrito ? " checked" : "") + "> Acesso limitado: só vê as suas tarefas, as mensagens e o módulo do departamento; valores em euros (€) só os do seu departamento</label>" : "") +
       '<div class="acts"><button class="btn pri" type="submit">Guardar alterações</button><button class="btn sec" type="button" data-acao="repor-pass" data-id="' + p.id + '">Repor palavra-passe</button>' +
+      (S.eu.dev && ["ceo", "admin"].includes(p.papel) ? '<button class="btn sec" type="button" data-acao="repor-2passos" data-id="' + p.id + '">' + (S.confirmar2p === p.id ? "Confirmar: apagar a verificação em 2 passos" : "Repor verificação em 2 passos") + "</button>" : "") +
       (p.ativo ? '<button class="btn perigo-sec" type="button" data-acao="ativar" data-id="' + p.id + '" data-ativo="0">Desativar conta</button>' : '<button class="btn sec" type="button" data-acao="ativar" data-id="' + p.id + '" data-ativo="1">Reativar conta</button>') +
       "</div></form>" + (S.novaPass && S.novaPass.id === p.id ? senhaHTML(S.novaPass.password, p.nome) : "") + "</section>";
   }
@@ -1147,7 +1148,7 @@ function opcoesDeps(atual) {
 }
 function opcoesPapel(atual) {
   const haCeo = listaPerfis().some((p) => p.papel === "ceo" && p.ativo);
-  return Object.entries(PAPEIS).filter(([k]) => k !== "ceo" || S.eu.papel === "ceo" || !haCeo || atual === "ceo")
+  return Object.entries(PAPEIS).filter(([k]) => k !== "ceo" || S.eu.papel === "ceo" || S.eu.dev || !haCeo || atual === "ceo")
     .map(([k, v]) => '<option value="' + k + '"' + (k === atual ? " selected" : "") + ">" + v + "</option>").join("");
 }
 function senhaHTML(pass, nome) {
@@ -1631,6 +1632,12 @@ document.addEventListener("click", async (e) => {
     case "repor-pass": {
       try { const r = await api.empregados("repor_password", { id }); S.novaPass = { id, password: r.password }; render(); }
       catch (err) { falha(err); }
+      break;
+    }
+    case "repor-2passos": {
+      if (S.confirmar2p !== id) { S.confirmar2p = id; render(); break; }
+      try { await api.empregados("repor_2passos", { id }); S.confirmar2p = null; render(); toast("Verificação em 2 passos apagada. Na próxima entrada, a pessoa ativa-a outra vez no telemóvel."); }
+      catch (err) { S.confirmar2p = null; render(); falha(err); }
       break;
     }
     case "ativar": {

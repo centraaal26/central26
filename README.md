@@ -463,6 +463,7 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - **Bilhetes nominais (v1.54, scripts 52 e 53):** cada bilhete tem um titular. No envio, o primeiro fica com o nome do comprador; os outros, o cliente escreve-os uma vez na página do bilhete (`ev_titular_publico`, bloqueado depois). O leitor à porta mostra o nome para comparar com um documento. A direção corrige o nome ou troca o código de um bilhete (`ev_gerir_bilhete`: o QR antigo deixa de valer). Os nomes são apagados 30 dias depois do evento (trabalho `central26-bilhetes-nomes`).
 - **Imagem, cor e horário do evento** (Eventos → Definições) aparecem no email e na página do bilhete. O email da TwentySix tem a imagem do evento, os dados do evento, um cartão por bilhete com o nome e o QR, e os passos para entrar.
 - **Imagens do email:** o logótipo e a imagem do evento vão dentro do próprio email (como os QR), para não dependerem de outro domínio. O segredo opcional `BILHETES_PAGINA` (ex.: `https://bilhetes.twentysix.pt/`) muda o endereço da página dos bilhetes nos emails; sem ele, é a página da Central.
+- **Leitor:** um bilhete de outro evento mostra de que evento é e um botão para passar a ler esse evento; um código que não existe mostra o início do que foi lido.
 - **Avisos por email dos barbeiros** ficam desligados por omissão (também para contas novas do departamento); cada pessoa pode ligá-los em Mais.
 - **Página do bilhete** (`bilhete.html`, pública): o token vai no «#», por isso nunca chega a servidores. Mostra o evento, a data, o local, o número da encomenda e um QR por bilhete (gerado no navegador, `vendor/qrcode-generator`), com «Já utilizado» depois da entrada.
 - **À porta:** Eventos → **Ler bilhetes** abre a câmara (BarcodeDetector ou `vendor/jsQR`). A base de dados regista a entrada uma só vez (`ev_entrada`), mesmo com vários telemóveis. Também dá para escrever o código ou procurar pelo número da encomenda e carregar em **Dar entrada**. Quem deu uma entrada (ou a direção) pode anulá-la.
@@ -532,3 +533,7 @@ supabase/functions/                         funções de servidor
 ```
 
 A chave em `js/config.js` é a chave **publishable**, pública por natureza. **Nunca** coloques neste repositório a chave secret / service_role nem a palavra-passe da base de dados.
+
+### Acesso de programador (script 55)
+
+`perfis.dev` (só se muda na base de dados) dá a quem mantém a Central, com a sessão confirmada pelo código, o que só o CEO podia na gestão de contas: repor a palavra-passe e mudar o perfil do CEO, dar o papel de CEO, desativar ou reativar a conta do CEO. Em Equipa → pessoa, aparece ainda «Repor verificação em 2 passos» para contas da direção (telemóvel perdido). O CEO continua a poder gerir a conta do programador. O script 54 deixa qualquer pessoa guardar a palavra-passe nova na primeira entrada, antes do código.

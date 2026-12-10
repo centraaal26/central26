@@ -354,6 +354,7 @@ export function criarApi() {
           p_departamento: dados.departamento_id || null, p_papel: dados.papel || "colaborador" }],
         repor_password: ["admin_repor_password", { p_id: dados.id }],
         definir_ativo: ["admin_definir_ativo", { p_id: dados.id, p_ativo: !!dados.ativo }],
+        repor_2passos: ["admin_repor_2passos", { p_id: dados.id }],
       }[acao];
       if (!chamada) throw new Error("Ação desconhecida.");
       const { data, error } = await sb.rpc(chamada[0], chamada[1]);

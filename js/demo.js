@@ -340,13 +340,13 @@ export function criarDemo() {
     eventos: (() => {
       let w = null;
       const gerar = () => {
-        const ev = { id: "ev-demo", nome: "Noite de corte (exemplo)", prefixo: "Noite de corte", inicio: new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 11) + "21:00:00.000Z", inicio_texto: "Abertura de portas", local: "Espaço de exemplo, Porto", porteiros: [], enviar_auto: false, ativo: true, criado_em: agora() };
+        const ev = { id: "ev-demo", nome: "Noite de corte (exemplo)", prefixo: "Noite de corte", inicio: new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 11) + "21:00:00.000Z", inicio_texto: "Abertura de portas", local: "Espaço de exemplo, Porto", porteiros: [], enviar_auto: false, ativo: true, criado_em: agora(), lembrete: true, inquerito: true, morada: "", mapa: "", estacionamento: "", contacto: "" };
         const fases = ["Early Bird", "General Sale"], pedidos = [], bilhetes = [];
         let seed = 11; const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
         for (let i = 0; i < 14; i++) {
           const id = "evp-" + i, q = 1 + Math.floor(r() * 3), fase = fases[i < 9 ? 0 : 1];
-          pedidos.push({ id, evento_id: ev.id, woo_id: 7000 + i, numero: String(7000 + i), estado: i === 6 ? "cancelado" : "ativo", nota_enviada_em: i < 10 ? new Date(Date.now() - (14 - i) * 864e5).toISOString() : null, criado_em: new Date(Date.now() - (15 - i) * 864e5).toISOString() });
-          for (let k = 1; k <= q; k++) bilhetes.push({ id: id + "-" + k, pedido_id: id, evento_id: ev.id, fase, n: k, de: q, codigo: "DEMO" + (7000 + i) + "X" + k + "ABCDEFG", titular: k === 1 ? ["Cliente Exemplo", "Rui Exemplo", "Ana Exemplo"][i % 3] : null, estado: i === 6 ? "cancelado" : "valido", entrada_em: null, entrada_por: null, entrada_modo: null });
+          pedidos.push({ id, evento_id: ev.id, woo_id: 7000 + i, numero: String(7000 + i), origem: "site", vendido_em: new Date(Date.now() - (15 - i) * 864e5).toISOString(), estado: i === 6 ? "cancelado" : "ativo", nota_enviada_em: i < 10 ? new Date(Date.now() - (14 - i) * 864e5).toISOString() : null, criado_em: new Date(Date.now() - (15 - i) * 864e5).toISOString() });
+          for (let k = 1; k <= q; k++) bilhetes.push({ id: id + "-" + k, pedido_id: id, evento_id: ev.id, fase, n: k, de: q, valor: fase === "Early Bird" ? 50 : 65, codigo: "DEMO" + (7000 + i) + "X" + k + "ABCDEFG", titular: k === 1 ? ["Cliente Exemplo", "Rui Exemplo", "Ana Exemplo"][i % 3] : null, estado: i === 6 ? "cancelado" : "valido", entrada_em: null, entrada_por: null, entrada_modo: null });
         }
         return { eventos: [ev], pedidos, bilhetes };
       };
@@ -378,6 +378,49 @@ export function criarDemo() {
           L.forEach((p) => { p.nota_enviada_em = agora(); }); return { ok: true, enviados: L.length, falhas: [] };
         },
         async teste() { return { ok: true, para: "exemplo@twentysix.pt" }; },
+        async convite(evento, nomes, fase) {
+          const n = d().pedidos.filter((p) => p.origem === "convite").length + 1, id = "evc-" + Date.now();
+          d().pedidos.push({ id, evento_id: evento, woo_id: -n, numero: "CONVITE-" + n, origem: "convite", vendido_em: agora(), estado: "ativo", nota_enviada_em: null, criado_em: agora() });
+          nomes.forEach((nm, k) => d().bilhetes.push({ id: id + "-" + (k + 1), pedido_id: id, evento_id: evento, fase: fase || "Convite", n: k + 1, de: nomes.length, valor: 0, codigo: "DEMOC" + n + "X" + (k + 1) + "ABCDEFGH", titular: nm, estado: "valido", entrada_em: null, entrada_por: null, entrada_modo: null }));
+          return { pedido_id: id, token: "DEMOTOKENCONVITE" + n + "ABCDEFGH", numero: "CONVITE-" + n };
+        },
+        async conviteEmail(pedido) { const p = d().pedidos.find((x) => x.id === pedido); if (p) p.nota_enviada_em = agora(); return { ok: true }; },
+        async vendaPorta(evento, v) {
+          const n = d().pedidos.filter((p) => p.origem === "porta").length + 1, id = "evv-" + Date.now();
+          d().pedidos.push({ id, evento_id: evento, woo_id: -100 - n, numero: "PORTA-" + n, origem: "porta", vendido_em: agora(), estado: "ativo", nota_enviada_em: agora(), criado_em: agora() });
+          for (let k = 1; k <= v.qtd; k++) d().bilhetes.push({ id: id + "-" + k, pedido_id: id, evento_id: evento, fase: v.fase, n: k, de: v.qtd, valor: Math.round(v.valor / v.qtd * 100) / 100, codigo: "DEMOP" + n + "X" + k + "ABCDEFGH", titular: v.nomes?.[k - 1] || null, estado: "valido", entrada_em: v.entrar ? agora() : null, entrada_por: v.entrar ? euId : null, entrada_modo: v.entrar ? "porta" : null });
+          return { pedido_id: id, token: "DEMOTOKENPORTA" + n + "ABCDEFGHIJ", numero: "PORTA-" + n };
+        },
+        async listaPorta(evento) {
+          const enc = new TextEncoder();
+          return Promise.all(d().bilhetes.filter((b) => b.evento_id === evento).map(async (b) => {
+            const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(b.codigo)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+            return { id: b.id, h, fase: b.fase, n: b.n, de: b.de, numero: d().pedidos.find((p) => p.id === b.pedido_id)?.numero, titular: b.titular, estado: b.estado, entrada_em: b.entrada_em };
+          }));
+        },
+        async sincronizar(evento, itens) {
+          let n = 0; const conflitos = [];
+          for (const i of itens) { const b = d().bilhetes.find((x) => x.id === i.id); if (!b) continue; if (b.entrada_em) conflitos.push({ id: b.id, titular: b.titular, motivo: "ja_entrou", entrada_em: b.entrada_em }); else { Object.assign(b, { entrada_em: i.em, entrada_por: euId, entrada_modo: "sem_rede" }); n++; } }
+          return { registadas: n, conflitos };
+        },
+        async vendas(evento) {
+          const B = d().bilhetes.filter((b) => b.evento_id === evento && b.estado === "valido"), P = d().pedidos;
+          const ped = (b) => P.find((p) => p.id === b.pedido_id);
+          const dias = new Map(), fases = new Map(), pags = new Map();
+          for (const b of B) {
+            const p = ped(b), dia = (p.vendido_em || p.criado_em).slice(0, 10);
+            const x = dias.get(dia) || { dia, bilhetes: 0, valor: 0 }; x.bilhetes++; x.valor += b.valor || 0; dias.set(dia, x);
+            const kf = (p.origem || "site") + "|" + b.fase, f = fases.get(kf) || { fase: b.fase, origem: p.origem || "site", bilhetes: 0, valor: 0, entraram: 0 }; f.bilhetes++; f.valor += b.valor || 0; if (b.entrada_em) f.entraram++; fases.set(kf, f);
+            if (p.origem !== "convite") { const pg = p.origem === "porta" ? "Dinheiro" : "Site"; pags.set(pg, (pags.get(pg) || 0) + (b.valor || 0)); }
+          }
+          return { por_dia: [...dias.values()].sort((a, b) => a.dia.localeCompare(b.dia)), por_fase: [...fases.values()], por_pagamento: [...pags.entries()].map(([pagamento, valor]) => ({ pagamento, valor })),
+            valor: B.reduce((s, b) => s + (b.valor || 0), 0), pedidos: {} };
+        },
+        async inqueritos() {
+          return [[9, "Os cortes ao vivo e o ambiente.", ""], [10, "Tudo muito bem organizado.", "Mais lugares sentados."], [7, "", "A fila à entrada demorou um pouco."], [8, "Conhecer barbeiros de outras cidades.", ""]]
+            .map(([nota, gostou, melhorar], i) => ({ nota, gostou, melhorar, criado_em: new Date(Date.now() - i * 36e5).toISOString() }));
+        },
+        subscrever() { return () => {}; },
         async modo() { return { ok: true, email: false }; },
         async gerir(id, acao, nome) { const b = d().bilhetes.find((x) => x.id === id); if (acao === "nome") b.titular = nome || null; else b.codigo = "DEMO" + Math.random().toString(36).slice(2, 14).toUpperCase(); return { ok: true }; },
       };

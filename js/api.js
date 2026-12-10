@@ -590,7 +590,7 @@ export function criarApi() {
       async listar() { return ok(await sb.from("ev_eventos").select("*").order("criado_em", { ascending: false })); },
       async carregar(evento) {
         const [p, b] = await Promise.all([
-          todas(() => sb.from("ev_pedidos").select("id, evento_id, woo_id, numero, estado, nota_enviada_em, criado_em").eq("evento_id", evento).order("criado_em")),
+          todas(() => sb.from("ev_pedidos").select("id, evento_id, woo_id, numero, estado, nota_enviada_em, criado_em, origem, vendido_em").eq("evento_id", evento).order("criado_em")),
           todas(() => sb.from("ev_bilhetes").select("id, pedido_id, evento_id, fase, n, de, estado, entrada_em, entrada_por, entrada_modo, titular").eq("evento_id", evento).order("criado_em")),
         ]);
         return { evento_id: evento, pedidos: p, bilhetes: b };
@@ -599,7 +599,20 @@ export function criarApi() {
       async entrada(evento, codigo) { return ok(await sb.rpc("ev_entrada", { p_evento: evento, p_codigo: codigo })); },
       async entradaManual(bilhete, anular) { return ok(await sb.rpc("ev_entrada_manual", { p_bilhete: bilhete, p_anular: !!anular })); },
       async enviar(evento, pedidos) { return invocar("woo", { acao: "bilhetes_enviar", evento_id: evento, pedidos: pedidos || null }); },
-      async teste(evento) { return invocar("woo", { acao: "bilhetes_teste", evento_id: evento }); },
+      async teste(evento, tipo) { return invocar("woo", { acao: "bilhetes_teste", evento_id: evento, tipo: tipo || "bilhetes" }); },
+      async convite(evento, nomes, fase) { return ok(await sb.rpc("ev_convite", { p_evento: evento, p_nomes: nomes, p_fase: fase || "Convite" })); },
+      async conviteEmail(pedido, email, nome) { return invocar("woo", { acao: "bilhetes_convite_email", pedido_id: pedido, email, nome: nome || "" }); },
+      async vendaPorta(evento, v) { return ok(await sb.rpc("ev_venda_porta", { p_evento: evento, p_fase: v.fase, p_qtd: v.qtd, p_valor: v.valor, p_pagamento: v.pagamento, p_nomes: v.nomes || [], p_entrar: !!v.entrar })); },
+      async listaPorta(evento) { return ok(await sb.rpc("ev_lista_porta", { p_evento: evento })); },
+      async sincronizar(evento, itens) { return ok(await sb.rpc("ev_sincronizar", { p_evento: evento, p_itens: itens })); },
+      async vendas(evento) { return ok(await sb.rpc("ev_vendas", { p_evento: evento })); },
+      async inqueritos(evento) { return ok(await sb.from("ev_inqueritos").select("nota, gostou, melhorar, criado_em").eq("evento_id", evento).order("criado_em", { ascending: false })); },
+      subscrever(evento, cb) {
+        const canal = sb.channel("central26-ev-" + evento)
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "ev_entradas_log", filter: "evento_id=eq." + evento }, (p) => cb(p.new))
+          .subscribe();
+        return () => sb.removeChannel(canal);
+      },
       async modo() { return invocar("woo", { acao: "bilhetes_modo" }); },
       async gerir(bilhete, acao, nome) { return ok(await sb.rpc("ev_gerir_bilhete", { p_bilhete: bilhete, p_acao: acao, p_nome: nome ?? null })); },
     },

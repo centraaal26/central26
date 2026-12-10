@@ -41,9 +41,13 @@
     var img = d.imagem ? (/^https:\/\//.test(d.imagem) ? d.imagem : d.imagem.replace(/^\/+/, "")) : "";
     var h = logo + (img ? '<img class="hero" src="' + esc(img) + '" alt="' + esc(d.evento) + '">' : "") +
       '<div><p class="eyebrow">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + "</p><h1>" + esc(d.evento) + "</h1></div>" +
+      (d.inquerito && d.estado !== "cancelado" ? inquerito(d) : "") +
       '<div class="info">' + linhaInfo("Data", q ? esc(q.dia) : "") +
       linhaInfo("Horário", q ? esc((d.inicio_texto || "Início") + " às " + q.hora) + (d.detalhe ? "<br>" + esc(d.detalhe) : "") : esc(d.detalhe || "")) +
-      linhaInfo("Local", esc(d.local || "")) + linhaInfo("Encomenda", "n.º " + esc(d.numero)) + "</div>";
+      linhaInfo("Local", esc(d.local || "") + (d.morada ? "<br>" + esc(d.morada) : "")) + linhaInfo("Estacionamento", esc(d.estacionamento || "").replace(/\n/g, "<br>")) +
+      linhaInfo("Contacto", esc(d.contacto || "")) + (d.origem === "site" ? linhaInfo("Encomenda", "n.º " + esc(d.numero)) : "") + "</div>";
+    var mapa = /^https:\/\//.test(d.mapa || "") ? d.mapa : (d.morada || d.local) ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(d.morada || d.local) : "";
+    if (mapa) h += '<a class="mapa" href="' + esc(mapa) + '" target="_blank" rel="noopener noreferrer">Abrir no mapa</a>';
     if (d.estado === "cancelado") h += '<div class="aviso mau"><b>Esta encomenda foi cancelada.</b> Os bilhetes já não dão entrada.</div>';
     else if (faltam) h += '<div class="aviso destaque"><b>' + (faltam === 1 ? "Falta o nome de 1 bilhete." : "Faltam os nomes de " + faltam + " bilhetes.") + "</b> Cada bilhete é pessoal: escreva o nome de quem o vai usar. O nome é confirmado à entrada com um documento e não pode ser mudado depois.</div>";
     h += '<div class="bilhetes">' + d.bilhetes.map(function (b) {
@@ -68,7 +72,33 @@
     raiz.innerHTML = h;
     document.getElementById("imprimir").addEventListener("click", function () { window.print(); });
     Array.prototype.forEach.call(document.querySelectorAll(".b-form"), function (f) { f.addEventListener("submit", guardarNome); });
+    var fi = document.getElementById("inq"); if (fi) fi.addEventListener("submit", enviarInquerito);
     document.title = d.evento + " · Bilhetes";
+  }
+
+  function inquerito(d) {
+    if (d.inquerito_feito) return '<div class="aviso destaque"><b>Obrigado pela sua resposta!</b> Vamos usá-la para que o próximo seja ainda melhor.</div>';
+    var notas = ""; for (var i = 0; i <= 10; i++) notas += '<label class="nota"><input type="radio" name="nota" value="' + i + '" required><span>' + i + "</span></label>";
+    return '<form class="inq" id="inq"><p class="dicas-t">O que achou?</p>' +
+      '<fieldset><legend>De 0 a 10, recomendaria o ' + esc(d.evento) + " a um amigo?</legend><div class=\"notas\">" + notas + '</div><div class="notas-leg"><span>Nada provável</span><span>Muito provável</span></div></fieldset>' +
+      '<label for="inq-g">O que gostou mais?</label><textarea id="inq-g" maxlength="1000" rows="3"></textarea>' +
+      '<label for="inq-m">O que podemos melhorar?</label><textarea id="inq-m" maxlength="1000" rows="3"></textarea>' +
+      '<p class="b-erro" role="alert"></p><button type="submit">Enviar resposta</button><p class="pe">As respostas são anónimas. Leva menos de um minuto.</p></form>';
+  }
+  function enviarInquerito(e) {
+    e.preventDefault();
+    var f = e.currentTarget, btn = f.querySelector("button[type=submit]"), err = f.querySelector(".b-erro");
+    var nota = f.querySelector("input[name=nota]:checked");
+    if (!nota) { err.textContent = "Escolha uma nota de 0 a 10."; return; }
+    btn.disabled = true; btn.textContent = "A enviar…"; err.textContent = "";
+    fetch(URL_SB + "/rest/v1/rpc/ev_inquerito_publico", {
+      method: "POST", headers: { "Content-Type": "application/json", apikey: CHAVE, Authorization: "Bearer " + CHAVE },
+      body: JSON.stringify({ p_token: token, p_nota: Number(nota.value), p_gostou: f.querySelector("#inq-g").value, p_melhorar: f.querySelector("#inq-m").value }),
+      referrerPolicy: "no-referrer",
+    }).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r || r.erro) { err.textContent = (r && r.erro) || "Não foi possível enviar. Tente outra vez."; btn.disabled = false; btn.textContent = "Enviar resposta"; return; }
+      atual.inquerito_feito = true; mostrar(atual);
+    }).catch(function () { err.textContent = "Sem ligação. Tente outra vez."; btn.disabled = false; btn.textContent = "Enviar resposta"; });
   }
 
   function guardarNome(e) {

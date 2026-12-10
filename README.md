@@ -534,6 +534,18 @@ supabase/functions/                         funções de servidor
 
 A chave em `js/config.js` é a chave **publishable**, pública por natureza. **Nunca** coloques neste repositório a chave secret / service_role nem a palavra-passe da base de dados.
 
+### Eventos: porta, vendas e inquérito (v1.55, script 56)
+
+- **Como chegar:** morada, link do mapa, estacionamento e contacto (Eventos → Definições) aparecem no email, no lembrete e na página dos bilhetes.
+- **Lembrete na véspera** (a partir das 10h) e **inquérito no dia seguinte** (a partir das 11h, só a quem entrou): seguem sozinhos pelo relógio da função «woo» (`ev_por_avisar`), só para encomendas do site; o email do cliente é lido da encomenda no momento. Desligam-se por evento.
+- **Convites** (direção): bilhetes sem custo com nome, enviados por email (o endereço não fica guardado) ou pelo link.
+- **Venda à porta** (direção e porteiros): bilhetes na hora, com entrada já dada se se quiser, QR com o link para o cliente guardar, e a tarefa de faturar para quem fatura.
+- **Porta sem internet:** o leitor guarda no telemóvel a lista do evento com o resumo SHA-256 de cada código (nunca o código), valida sem rede e envia as entradas quando a rede volta (`ev_sincronizar`); entradas repetidas noutro telemóvel aparecem como conflito. A lista é apagada 2 dias depois do evento.
+- **Ao vivo:** entradas por hora, por fase e as últimas entradas, atualizadas em tempo real (`ev_entradas_log`) em todos os telemóveis.
+- **Vendas** (direção): receita, vendas por dia, por fase e origem, por forma de pagamento (`ev_vendas`; a equipa não lê os valores).
+- **Aviso de venda:** cada compra no site manda uma notificação à direção.
+- **Página dos bilhetes noutro endereço:** `PAGINA_BILHETES` em `js/config.js` e o segredo `BILHETES_PAGINA` da função «woo».
+
 ### Acesso de programador (script 55)
 
 `perfis.dev` (só se muda na base de dados) dá a quem mantém a Central, com a sessão confirmada pelo código, o que só o CEO podia na gestão de contas: repor a palavra-passe e mudar o perfil do CEO, dar o papel de CEO, desativar ou reativar a conta do CEO. Em Equipa → pessoa, aparece ainda «Repor verificação em 2 passos» para contas da direção (telemóvel perdido). O CEO continua a poder gerir a conta do programador. O script 54 deixa qualquer pessoa guardar a palavra-passe nova na primeira entrada, antes do código.

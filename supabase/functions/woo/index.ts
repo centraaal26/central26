@@ -14,7 +14,7 @@
 //   WOO_SEGREDO  segredo do consumidor (cs_…)
 // O relógio entra com o segredo_webhook; o resto exige sessão da direção ou de quem trata de encomendas.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { enviarEmail, dataLonga, hora, chaveEmail, paginaBilhetes } from "./bilhetes.ts";
+import { enviarEmail, enviarInquerito, dataLonga, hora, chaveEmail, paginaBilhetes, type TipoEmail } from "./bilhetes.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -138,7 +138,7 @@ async function guardarEncomenda(o: Obj, mapa: Map<number, string | null>, cfg: O
   }
   // bilhetes de eventos → Eventos (com tarefa de faturar); a função não repete bilhetes já criados
   if (deBilhete.length && pagaDepois && ["processing", "completed"].includes(linha.estado)) {
-    const { data: r, error: e3 } = await admin.rpc("ev_criar_bilhetes", { p: { woo_id: linha.woo_id, numero: linha.numero, pagamento: linha.pagamento, total: linha.total, itens: deBilhete } });
+    const { data: r, error: e3 } = await admin.rpc("ev_criar_bilhetes", { p: { woo_id: linha.woo_id, numero: linha.numero, pagamento: linha.pagamento, total: linha.total, pago_em: linha.paga_em, itens: deBilhete } });
     if (e3) throw new Error(e3.message);
     bilhetes = ((r || []) as Obj[]).filter((x) => x.novo).length;
   }
@@ -220,15 +220,55 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
   }
   return { enviados: n, falhas };
 }
-// email de exemplo para quem está a usar a Central (código fictício, não dá entrada)
-async function bilheteTeste(eventoId: string, para: string) {
-  const { data: e } = await admin.from("ev_eventos").select("nome, inicio, inicio_texto, local, imagem, cor, detalhe").eq("id", eventoId).maybeSingle();
+// email de exemplo para quem está a usar a Central (código fictício, não dá entrada): bilhetes, lembrete, convite ou inquérito
+async function bilheteTeste(eventoId: string, para: string, tipo: string) {
+  const { data: e } = await admin.from("ev_eventos").select("nome, inicio, inicio_texto, local, imagem, cor, detalhe, morada, mapa, estacionamento, contacto").eq("id", eventoId).maybeSingle();
   if (!e) throw new Error("Evento não encontrado.");
   const base = baseApp();
-  await enviarEmail({ evento: e.nome, inicio: e.inicio, inicio_texto: e.inicio_texto, local: e.local, numero: "EXEMPLO", imagem: e.imagem, cor: e.cor, detalhe: e.detalhe,
-    bilhetes: [{ fase: "Exemplo", n: 1, de: 2, codigo: "C26-EXEMPLONAOVALIDO", titular: "Nome do Comprador" }, { fase: "Exemplo", n: 2, de: 2, codigo: "C26-EXEMPLONAOVALID2", titular: null }] },
-    { para, nome: "", link: paginaBilhetes(base), base, google: null });
+  const P = { evento: e.nome, inicio: e.inicio, inicio_texto: e.inicio_texto, local: e.local, numero: "EXEMPLO", imagem: e.imagem, cor: e.cor, detalhe: e.detalhe,
+    morada: e.morada, mapa: e.mapa, estacionamento: e.estacionamento, contacto: e.contacto,
+    bilhetes: tipo === "convite"
+      ? [{ fase: "Convite", n: 1, de: 1, codigo: "C26-EXEMPLONAOVALIDO", titular: "Nome do Convidado" }]
+      : [{ fase: "Exemplo", n: 1, de: 2, codigo: "C26-EXEMPLONAOVALIDO", titular: "Nome do Comprador" }, { fase: "Exemplo", n: 2, de: 2, codigo: "C26-EXEMPLONAOVALID2", titular: tipo === "lembrete" ? "Segunda Pessoa" : null }] };
+  if (tipo === "inquerito") await enviarInquerito(P, { para, nome: "", link: paginaBilhetes(base), base });
+  else await enviarEmail(P, { para, nome: "", link: paginaBilhetes(base), base, google: null, tipo: (["lembrete", "convite"].includes(tipo) ? tipo : "bilhetes") as TipoEmail });
   return { ok: true, para };
+}
+// convite: email para o endereço indicado na Central (não fica guardado)
+async function enviarConvite(pedidoId: string, para: string, nome: string) {
+  const { data: p } = await admin.from("ev_pedidos").select("id, token, origem").eq("id", pedidoId).maybeSingle();
+  if (!p || p.origem === "site") throw new Error("Convite não encontrado.");
+  const { data: d } = await admin.rpc("ev_bilhete_publico", { p_token: p.token });
+  if (!d) throw new Error("Convite não encontrado.");
+  const base = baseApp();
+  await enviarEmail(d, { para, nome, link: paginaBilhetes(base) + "#" + p.token, base, google: null, tipo: "convite" });
+  await admin.from("ev_pedidos").update({ nota_enviada_em: new Date().toISOString() }).eq("id", p.id);
+  return { ok: true };
+}
+// lembrete na véspera e inquérito no dia seguinte (só encomendas do site; o email é lido da encomenda no momento)
+async function avisosEventos() {
+  if (!chaveEmail()) return { lembretes: 0, inqueritos: 0 };
+  const base = baseApp(); const conta = { lembretes: 0, inqueritos: 0 };
+  for (const tipo of ["lembrete", "inquerito"] as const) {
+    const { data: l } = await admin.rpc("ev_por_avisar", { p_tipo: tipo });
+    for (const x of (l || []) as Obj[]) {
+      const campo = tipo === "lembrete" ? "lembrete_em" : "inquerito_em";
+      try {
+        const { data: d } = await admin.rpc("ev_bilhete_publico", { p_token: x.token });
+        const { dados: o } = await woo("GET", "orders/" + x.woo_id);
+        const para = txt(o?.billing?.email, 160);
+        if (d && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) {
+          const link = paginaBilhetes(base) + "#" + x.token, nome = txt(o?.billing?.first_name, 60);
+          if (tipo === "lembrete") await enviarEmail(d, { para, nome, link, base, google: null, tipo: "lembrete" });
+          else await enviarInquerito(d, { para, nome, link, base });
+          if (tipo === "lembrete") conta.lembretes++; else conta.inqueritos++;
+        }
+      } catch (e) { console.error("Aviso do evento não enviado", tipo, x.pedido_id, (e as Error)?.message); }
+      // marcado mesmo quando falha, para não repetir de 10 em 10 minutos
+      await admin.from("ev_pedidos").update({ [campo]: new Date().toISOString() }).eq("id", x.pedido_id);
+    }
+  }
+  return conta;
 }
 async function envioAutomatico(cfg: Obj) {
   const { data: l } = await admin.from("ev_eventos").select("id").eq("ativo", true).eq("enviar_auto", true);
@@ -275,7 +315,8 @@ Deno.serve(async (req) => {
       const r = await sincronizar(cfg);
       const concluidas = await concluir(cfg);
       const bilhetes_enviados = await envioAutomatico(cfg);
-      return json({ ok: true, ...r, concluidas, bilhetes_enviados });
+      const avisos = await avisosEventos().catch((e) => ({ erro: String((e as Error)?.message || e) }));
+      return json({ ok: true, ...r, concluidas, bilhetes_enviados, avisos });
     }
 
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -302,7 +343,15 @@ Deno.serve(async (req) => {
       if (!gestor) return json({ erro: "Só a direção envia o email de exemplo." }, 403);
       const ev = String(corpo.evento_id || "");
       if (!/^[0-9a-f-]{36}$/i.test(ev) || !sessao.user.email) return json({ erro: "Falta o evento." }, 400);
-      return json(await bilheteTeste(ev, sessao.user.email));
+      return json(await bilheteTeste(ev, sessao.user.email, String(corpo.tipo || "bilhetes")));
+    }
+    if (acao === "bilhetes_convite_email") {
+      if (!gestor) return json({ erro: "Só a direção envia convites." }, 403);
+      const ped = String(corpo.pedido_id || ""), para = txt(corpo.email, 160).toLowerCase();
+      if (!/^[0-9a-f-]{36}$/i.test(ped)) return json({ erro: "Falta o convite." }, 400);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) return json({ erro: "O email não é válido." }, 400);
+      if (!chaveEmail()) return json({ erro: "O serviço de email ainda não está ligado." }, 400);
+      return json(await enviarConvite(ped, para, txt(corpo.nome, 60)));
     }
     if (acao === "produtos") return json({ ok: true, produtos: await atualizarProdutos() });
     if (acao === "sincronizar") {

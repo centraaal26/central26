@@ -14,7 +14,7 @@
 //   WOO_SEGREDO  segredo do consumidor (cs_…)
 // O relógio entra com o segredo_webhook; o resto exige sessão da direção ou de quem trata de encomendas.
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { enviarEmail, dataLonga, hora, chaveEmail } from "./bilhetes.ts";
+import { enviarEmail, dataLonga, hora, chaveEmail, paginaBilhetes } from "./bilhetes.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -188,7 +188,7 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
       const { dados: o } = await woo("GET", "orders/" + x.woo_id);
       const para = txt(o?.billing?.email, 160);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) throw new Error("a encomenda não tem email do cliente");
-      const link = base + "bilhete.html#" + x.token;
+      const link = paginaBilhetes(base) + "#" + x.token;
       // o primeiro bilhete fica em nome do comprador (os outros, o cliente atribui na página)
       const comprador = txt([o?.billing?.first_name, o?.billing?.last_name].filter(Boolean).join(" "), 80);
       if (comprador.length >= 2 && !d.bilhetes?.[0]?.titular) {
@@ -227,7 +227,7 @@ async function bilheteTeste(eventoId: string, para: string) {
   const base = baseApp();
   await enviarEmail({ evento: e.nome, inicio: e.inicio, inicio_texto: e.inicio_texto, local: e.local, numero: "EXEMPLO", imagem: e.imagem, cor: e.cor, detalhe: e.detalhe,
     bilhetes: [{ fase: "Exemplo", n: 1, de: 2, codigo: "C26-EXEMPLONAOVALIDO", titular: "Nome do Comprador" }, { fase: "Exemplo", n: 2, de: 2, codigo: "C26-EXEMPLONAOVALID2", titular: null }] },
-    { para, nome: "", link: base + "bilhete.html", base, google: null });
+    { para, nome: "", link: paginaBilhetes(base), base, google: null });
   return { ok: true, para };
 }
 async function envioAutomatico(cfg: Obj) {

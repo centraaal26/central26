@@ -118,6 +118,25 @@ export function textoEmail(p: Pedido, o: { nome?: string; link: string }) {
 // RESEND_BILHETES_KEY liga só os bilhetes; RESEND_API_KEY liga também os avisos da equipa por email (função enviar-push)
 export const chaveEmail = () => (Deno.env.get("RESEND_BILHETES_KEY") || Deno.env.get("RESEND_API_KEY") || "").trim();
 
+// endereço da página dos bilhetes: BILHETES_PAGINA (ex.: https://bilhetes.twentysix.pt/) ou a página da Central
+export function paginaBilhetes(base: string) {
+  const p = (Deno.env.get("BILHETES_PAGINA") || "").trim();
+  return /^https:\/\/[^\s#?]+$/.test(p) ? p : base + "bilhete.html";
+}
+
+// imagem dentro do próprio email (cid:), para não depender de outro domínio; se falhar, fica o endereço
+async function imagemInline(url: string, id: string) {
+  if (!url) return null;
+  try {
+    const r = await fetch(url);
+    const tipo = r.headers.get("content-type") || "";
+    if (!r.ok || !/^image\/(png|jpe?g)/.test(tipo)) return null;
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b.length > 400_000) return null;
+    return { filename: id + (tipo.includes("png") ? ".png" : ".jpg"), content: b64(b), content_id: id };
+  } catch { return null; }
+}
+
 export async function enviarEmail(p: Pedido, o: { para: string; nome?: string; link: string; base: string; google?: string | null }) {
   const chave = chaveEmail();
   if (!chave) throw new Error("Os emails ainda não estão ligados: falta o segredo RESEND_BILHETES_KEY (ou RESEND_API_KEY) no Supabase.");
@@ -130,12 +149,16 @@ export async function enviarEmail(p: Pedido, o: { para: string; nome?: string; l
   const remetente = (Deno.env.get("BILHETES_REMETENTE") || "").trim() || "TwentySix <bilhetes@avisos.twentysix.pt>";
   const responder = (Deno.env.get("BILHETES_RESPONDER_PARA") || "").trim();
   const n = validos.length;
+  const urlLogo = o.base + "img/logo-twentysix-branco.png";
+  const urlImagem = p.imagem ? (/^https:\/\//.test(p.imagem) ? p.imagem : o.base + p.imagem.replace(/^\/+/, "")) : "";
+  const [aLogo, aImagem] = await Promise.all([imagemInline(urlLogo, "logo"), imagemInline(urlImagem, "evento")]);
   const corpo: Record<string, unknown> = {
     from: remetente, to: [o.para],
     subject: (n === 1 ? "O seu bilhete" : "Os seus bilhetes") + " para " + p.evento + (p.inicio ? " · " + dataLonga(p.inicio).replace(/^[^,]+, /, "") : ""),
-    html: htmlEmail(P, { nome: o.nome, link: o.link, logoUrl: o.base + "img/logo-twentysix-branco.png", imagemUrl: p.imagem ? (/^https:\/\//.test(p.imagem) ? p.imagem : o.base + p.imagem.replace(/^\/+/, "")) : "", google: o.google }),
+    html: htmlEmail(P, { nome: o.nome, link: o.link, logoUrl: aLogo ? "cid:logo" : urlLogo, imagemUrl: aImagem ? "cid:evento" : urlImagem, google: o.google }),
     text: textoEmail(P, { nome: o.nome, link: o.link }),
     attachments: [
+      ...(aLogo ? [aLogo] : []), ...(aImagem ? [aImagem] : []),
       ...qrs.map((q, i) => ({ filename: "qr-" + (i + 1) + ".png", content: b64(q), content_id: "qr" + i })),
       { filename: "Bilhetes " + p.evento + " " + p.numero + ".pdf", content: b64(pdf) },
     ],

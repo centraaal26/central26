@@ -141,7 +141,7 @@ export async function pdfBilhetes(p: Pedido, qrs: Uint8Array[], logo: Uint8Array
 const corOk = (c?: string) => (/^#[0-9A-Fa-f]{6}$/.test(String(c || "")) ? String(c) : "#C8A46A");
 // cor do texto por cima de uma cor de fundo (escuro nas cores claras, como o branco)
 const sobre = (c: string) => { const r = parseInt(c.slice(1, 3), 16), g = parseInt(c.slice(3, 5), 16), b = parseInt(c.slice(5, 7), 16); return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? "#0b0b0b" : "#ffffff"; };
-export function htmlEmail(p: Pedido, o: { nome?: string; link: string; logoUrl: string; imagemUrl?: string; google?: string | null; tipo?: TipoEmail }) {
+export function htmlEmail(p: Pedido, o: { nome?: string; link: string; logoUrl: string; imagemUrl?: string; carimboUrl?: string; google?: string | null; tipo?: TipoEmail }) {
   const n = p.bilhetes.length, cor = corOk(p.cor), tipo = o.tipo || "bilhetes", mapa = linkMapa(p);
   const F = "'PT Sans Narrow','Arial Narrow',Arial,sans-serif", B = "'PT Sans',Arial,sans-serif";
   const faltam = p.bilhetes.filter((b) => !b.titular).length;
@@ -153,8 +153,11 @@ export function htmlEmail(p: Pedido, o: { nome?: string; link: string; logoUrl: 
     '<tr><td style="padding:20px 22px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' +
     '<td style="font:400 40px/1 ' + F + ';color:' + corDaFase(p, b.fase, cor) + ';text-transform:uppercase">' + esc(b.fase || "Bilhete") + "</td>" +
     '<td align="right" style="font:400 17px ' + F + ';color:#8f8981;white-space:nowrap;letter-spacing:.06em">' + b.n + " / " + b.de + "</td></tr></table></td></tr>" +
-    (b.titular ? '<tr><td style="padding:14px 22px 0;font:700 12px ' + F + ';color:#8f8981;letter-spacing:.16em;text-transform:uppercase">Nome</td></tr>' : "") +
-    '<tr><td style="padding:' + (b.titular ? "0" : "14px") + ' 22px 0;font:' + (b.titular ? "700 26px/1.15 " + F : "400 15px/1.4 " + B) + ';color:' + (b.titular ? "#ffffff" : "#cfc9c1") + ';text-transform:' + (b.titular ? "uppercase" : "none") + '">' + (b.titular ? esc(b.titular) : "Nome por atribuir") + "</td></tr>" +
+    '<tr><td style="padding:10px 22px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:bottom">' +
+    (b.titular ? '<div style="font:700 12px ' + F + ';color:#8f8981;letter-spacing:.16em;text-transform:uppercase">Nome</div>' : "") +
+    '<div style="font:' + (b.titular ? "700 26px/1.15 " + F : "400 15px/1.4 " + B) + ';color:' + (b.titular ? "#ffffff" : "#cfc9c1") + ';text-transform:' + (b.titular ? "uppercase" : "none") + '">' + (b.titular ? esc(b.titular) : "Nome por atribuir") + "</div></td>" +
+    (o.carimboUrl ? '<td align="right" style="width:96px;vertical-align:top"><img src="' + esc(o.carimboUrl) + '" width="96" alt="" style="display:block;width:96px;height:auto;border:0"></td>' : "") +
+    "</tr></table></td></tr>" +
     '<tr><td align="center" style="padding:20px 22px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td style="padding:12px"><img src="cid:qr' + i + '" width="196" height="196" alt="Código QR do bilhete ' + b.n + '" style="display:block;width:196px;height:196px;border:0"></td></tr></table></td></tr>' +
     '<tr><td align="center" style="padding:16px 22px 0;font:700 12px ' + F + ';color:#8f8981;letter-spacing:.2em;text-transform:uppercase">Código</td></tr>' +
     '<tr><td align="center" style="padding:0 22px 22px;font:700 30px ' + F + ';color:#ffffff;letter-spacing:.22em">' + esc(codigoVisivel(b.codigo)) + "</td></tr></table></td></tr>";
@@ -242,16 +245,17 @@ export async function enviarEmail(p: Pedido, o: { para: string; nome?: string; l
   const n = validos.length;
   const urlLogo = o.base + "img/twentysix-selo-branco.png";
   const urlImagem = p.imagem ? (/^https:\/\//.test(p.imagem) ? p.imagem : o.base + p.imagem.replace(/^\/+/, "")) : "";
-  const [aLogo, aImagem] = await Promise.all([imagemInline(urlLogo, "logo"), imagemInline(urlImagem, "evento")]);
+  const urlCarimbo = o.base + "img/twentysix-selo-cartao.png";
+  const [aLogo, aImagem, aCarimbo] = await Promise.all([imagemInline(urlLogo, "logo"), imagemInline(urlImagem, "evento"), imagemInline(urlCarimbo, "carimbo")]);
   const corpo: Record<string, unknown> = {
     from: remetente, to: [o.para],
     subject: o.tipo === "lembrete" ? "É amanhã: " + p.evento + " · os seus bilhetes e como chegar"
       : o.tipo === "convite" ? "Convite para " + p.evento + (p.inicio ? " · " + dataLonga(p.inicio).replace(/^[^,]+, /, "") : "")
       : (n === 1 ? "O seu bilhete" : "Os seus bilhetes") + " para " + p.evento + (p.inicio ? " · " + dataLonga(p.inicio).replace(/^[^,]+, /, "") : ""),
-    html: htmlEmail(P, { nome: o.nome, link: o.link, logoUrl: aLogo ? "cid:logo" : urlLogo, imagemUrl: aImagem ? "cid:evento" : urlImagem, google: o.google, tipo: o.tipo }),
+    html: htmlEmail(P, { nome: o.nome, link: o.link, logoUrl: aLogo ? "cid:logo" : urlLogo, imagemUrl: aImagem ? "cid:evento" : urlImagem, carimboUrl: aCarimbo ? "cid:carimbo" : urlCarimbo, google: o.google, tipo: o.tipo }),
     text: textoEmail(P, { nome: o.nome, link: o.link, tipo: o.tipo }),
     attachments: [
-      ...(aLogo ? [aLogo] : []), ...(aImagem ? [aImagem] : []),
+      ...(aLogo ? [aLogo] : []), ...(aImagem ? [aImagem] : []), ...(aCarimbo ? [aCarimbo] : []),
       ...qrs.map((q, i) => ({ filename: "qr-" + (i + 1) + ".png", content: b64(q), content_id: "qr" + i })),
       { filename: "Bilhetes " + p.evento + " " + p.numero + ".pdf", content: b64(pdf) },
     ],

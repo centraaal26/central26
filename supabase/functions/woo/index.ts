@@ -222,14 +222,15 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
 }
 // email de exemplo para quem está a usar a Central (código fictício, não dá entrada): bilhetes, lembrete, convite ou inquérito
 async function bilheteTeste(eventoId: string, para: string, tipo: string) {
-  const { data: e } = await admin.from("ev_eventos").select("nome, inicio, inicio_texto, local, imagem, cor, detalhe, morada, mapa, estacionamento, contacto").eq("id", eventoId).maybeSingle();
+  const { data: e } = await admin.from("ev_eventos").select("nome, inicio, inicio_texto, local, imagem, cor, detalhe, morada, mapa, estacionamento, contacto, cores_fases, logo").eq("id", eventoId).maybeSingle();
   if (!e) throw new Error("Evento não encontrado.");
   const base = baseApp();
   const P = { evento: e.nome, inicio: e.inicio, inicio_texto: e.inicio_texto, local: e.local, numero: "EXEMPLO", imagem: e.imagem, cor: e.cor, detalhe: e.detalhe,
-    morada: e.morada, mapa: e.mapa, estacionamento: e.estacionamento, contacto: e.contacto,
+    morada: e.morada, mapa: e.mapa, estacionamento: e.estacionamento, contacto: e.contacto, cores: e.cores_fases || {}, logo: e.logo,
     bilhetes: tipo === "convite"
-      ? [{ fase: "Convite", n: 1, de: 1, codigo: "C26-EXEMPLONAOVALIDO", titular: "Nome do Convidado" }]
-      : [{ fase: "Exemplo", n: 1, de: 2, codigo: "C26-EXEMPLONAOVALIDO", titular: "Nome do Comprador" }, { fase: "Exemplo", n: 2, de: 2, codigo: "C26-EXEMPLONAOVALID2", titular: tipo === "lembrete" ? "Segunda Pessoa" : null }] };
+      ? [{ fase: "Convite", n: 1, de: 1, codigo: "C26-EXEMPLO3", titular: "Nome do Convidado" }]
+      : [{ fase: Object.keys(e.cores_fases || {})[0] || "Exemplo", n: 1, de: 2, codigo: "C26-EXEMPLO1", titular: "Nome do Comprador" },
+         { fase: Object.keys(e.cores_fases || {})[0] || "Exemplo", n: 2, de: 2, codigo: "C26-EXEMPLO2", titular: tipo === "lembrete" ? "Segunda Pessoa" : null }] };
   if (tipo === "inquerito") await enviarInquerito(P, { para, nome: "", link: paginaBilhetes(base), base });
   else await enviarEmail(P, { para, nome: "", link: paginaBilhetes(base), base, google: null, tipo: (["lembrete", "convite"].includes(tipo) ? tipo : "bilhetes") as TipoEmail });
   return { ok: true, para };

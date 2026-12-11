@@ -15,7 +15,10 @@
     try {
       var dia = d.toLocaleDateString("pt-PT", Object.assign({ weekday: "long", day: "numeric", month: "long", year: "numeric" }, tz));
       var hora = d.toLocaleTimeString("pt-PT", Object.assign({ hour: "2-digit", minute: "2-digit" }, tz));
-      return { dia: dia.charAt(0).toUpperCase() + dia.slice(1), hora: hora };
+      var p = d.toLocaleDateString("pt-PT", Object.assign({ day: "numeric", month: "numeric", year: "numeric" }, tz)).split(/\D+/);
+      var curta = p.length >= 3 ? Number(p[0]) + " " + ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"][Number(p[1]) - 1] + " " + p[2] : "";
+      var sem = d.toLocaleDateString("pt-PT", Object.assign({ weekday: "long" }, tz)).replace(/-feira/, "");
+      return { dia: dia.charAt(0).toUpperCase() + dia.slice(1), hora: hora, curta: curta, sem: sem };
     } catch (e) { return ""; }
   }
   // QR desenhado: módulos redondos e olhos arredondados (o mesmo desenho do email e do PDF); correção de erros Q
@@ -51,15 +54,20 @@
     if (/^#[0-9A-Fa-f]{6}$/.test(d.cor || "")) document.documentElement.style.setProperty("--accent", d.cor);
     var faltam = d.bilhetes.filter(function (b) { return !b.titular && b.estado !== "cancelado"; }).length;
     var img = d.imagem ? (/^https:\/\//.test(d.imagem) ? d.imagem : d.imagem.replace(/^\/+/, "")) : "";
-    var h = logo + (img ? '<img class="hero" src="' + esc(img) + '" alt="' + esc(d.evento) + '">' : "") +
-      '<div><p class="eyebrow">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + "</p><h1>" + esc(d.evento) + "</h1></div>" +
-      (d.inquerito && d.estado !== "cancelado" ? inquerito(d) : "") +
-      '<div class="info">' + linhaInfo("Data", q ? esc(q.dia) : "") +
-      linhaInfo("Horário", q ? esc((d.inicio_texto || "Início") + " às " + q.hora) + (d.detalhe ? "<br>" + esc(d.detalhe) : "") : esc(d.detalhe || "")) +
-      linhaInfo("Local", esc(d.local || "") + (d.morada ? "<br>" + esc(d.morada) : "")) + linhaInfo("Estacionamento", esc(d.estacionamento || "").replace(/\n/g, "<br>")) +
-      linhaInfo("Contacto", esc(d.contacto || "")) + (d.origem === "site" ? linhaInfo("Encomenda", "n.º " + esc(d.numero)) : "") + "</div>";
+    var cores = d.cores || {};
+    var corFase = function (f) { var c = cores[f]; return /^#[0-9A-Fa-f]{6}$/.test(c || "") ? c : ""; };
     var mapa = /^https:\/\//.test(d.mapa || "") ? d.mapa : (d.morada || d.local) ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(d.morada || d.local) : "";
-    if (mapa) h += '<a class="mapa" href="' + esc(mapa) + '" target="_blank" rel="noopener noreferrer">Abrir no mapa</a>';
+    var hh = function (x) { return String(x || "").replace(":", "H"); };
+    // topo como o cartaz: imagem do evento e as linhas de data, hora e local em maiúsculas
+    var h = (img ? '<img class="hero" src="' + esc(img) + '" alt="' + esc(d.evento) + '">' : '<h1>' + esc(d.evento) + "</h1>") +
+      '<div class="cartaz">' + (q ? '<p class="c-data">' + esc(q.sem) + " · " + esc(q.curta) + "</p>" : "") +
+      (q ? "<p>" + esc(d.inicio_texto || "Início") + " " + esc(hh(q.hora)) + "</p>" : "") + (d.detalhe ? "<p>" + esc(d.detalhe) + "</p>" : "") +
+      (d.local ? '<p class="c-local">' + esc(d.local) + "</p>" : "") + (d.morada ? "<p>" + esc(d.morada) + "</p>" : "") +
+      (mapa ? '<a class="mapa" href="' + esc(mapa) + '" target="_blank" rel="noopener noreferrer">Abrir no mapa</a>' : "") + "</div>" +
+      (d.inquerito && d.estado !== "cancelado" ? inquerito(d) : "") +
+      (d.estacionamento || d.contacto || d.origem === "site" ? '<div class="info">' + linhaInfo("Estacionamento", esc(d.estacionamento || "").replace(/\n/g, "<br>")) +
+        linhaInfo("Contacto", esc(d.contacto || "")) + (d.origem === "site" ? linhaInfo("Encomenda", "n.º " + esc(d.numero)) : "") + "</div>" : "") +
+      '<p class="eyebrow">' + (n === 1 ? "O seu bilhete" : "Os seus " + n + " bilhetes") + "</p>";
     if (d.estado === "cancelado") h += '<div class="aviso mau"><b>Esta encomenda foi cancelada.</b> Os bilhetes já não dão entrada.</div>';
     else if (faltam) h += '<div class="aviso destaque"><b>' + (faltam === 1 ? "Falta o nome de 1 bilhete." : "Faltam os nomes de " + faltam + " bilhetes.") + "</b> Cada bilhete é pessoal: escreva o nome de quem o vai usar. O nome é confirmado à entrada com um documento e não pode ser mudado depois.</div>";
     h += '<div class="bilhetes">' + d.bilhetes.map(function (b) {
@@ -68,9 +76,10 @@
       var nome = b.titular ? '<div class="b-nome">' + esc(b.titular) + "</div>"
         : b.estado === "cancelado" ? "" : '<form class="b-form" data-n="' + b.n + '"><label for="nome-' + b.n + '">Nome de quem usa este bilhete</label>' +
           '<div class="b-linha"><input id="nome-' + b.n + '" name="nome" autocomplete="name" maxlength="80" placeholder="Nome e apelido" required><button type="submit">Guardar</button></div><p class="b-erro" role="alert"></p></form>';
-      return '<section class="bilhete' + classe + '" aria-label="Bilhete ' + b.n + " de " + b.de + '">' +
+      var cf = corFase(b.fase);
+      return '<section class="bilhete' + classe + '" aria-label="Bilhete ' + b.n + " de " + b.de + '"' + (cf ? ' style="--fase:' + cf + '"' : "") + ">" +
         '<div class="b-topo"><span class="b-fase">' + esc(b.fase || "Bilhete") + '</span><span class="b-n">' + b.n + " / " + b.de + "</span></div>" +
-        '<div class="b-tit">' + nome + "</div>" +
+        '<div class="b-tit">' + (b.titular ? '<span class="b-rot">Nome</span>' : "") + nome + "</div>" +
         '<div class="b-qr">' + qr(b.codigo) + (selo ? '<div class="b-selo"><span>' + selo + "</span></div>" : "") + "</div>" +
         '<div class="b-codl">Código</div><div class="b-cod">' + esc(codigoVisivel(b.codigo)) + "</div></section>";
     }).join("") + "</div>";
@@ -79,7 +88,7 @@
       "<li>Leve o documento de identificação: o nome é confirmado à entrada.</li>" +
       "<li>Mostre o código QR no telemóvel ou impresso. Cada código só dá uma entrada: não o partilhe nem publique.</li></ol></div>" +
       '<div class="acoes"><button type="button" id="imprimir">Imprimir ou guardar em PDF</button></div>' +
-      '<p class="pe">O nome serve só para a entrada e é apagado 30 dias depois do evento. Guarde o email com este link: é por ele que volta a abrir os bilhetes.</p>';
+      '<p class="pe">O nome serve só para a entrada e é apagado 30 dias depois do evento. Guarde o email com este link: é por ele que volta a abrir os bilhetes.</p>' + logo;
     raiz.innerHTML = h;
     document.getElementById("imprimir").addEventListener("click", function () { window.print(); });
     Array.prototype.forEach.call(document.querySelectorAll(".b-form"), function (f) { f.addEventListener("submit", guardarNome); });

@@ -6,7 +6,7 @@
   var URL_SB = "https://rpnahccsdxhzraoerhvq.supabase.co";
   var CHAVE = "sb_publishable_yD67K8ThXl4-GKUqvnWpXQ_MNCYYxQn";
   var raiz = document.getElementById("bilhetes");
-  var logo = '<img class="logo" src="img/logo-twentysix.webp" alt="TwentySix" width="231" height="110">';
+  var logo = '<img class="logo" src="img/twentysix-selo-branco.png" alt="TwentySix" width="480" height="299">';
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function quando(iso) {
@@ -51,7 +51,12 @@
   function mostrar(d) {
     atual = d;
     var n = d.bilhetes.length, q = quando(d.inicio);
-    if (/^#[0-9A-Fa-f]{6}$/.test(d.cor || "")) document.documentElement.style.setProperty("--accent", d.cor);
+    if (/^#[0-9A-Fa-f]{6}$/.test(d.cor || "")) {
+      // cor de destaque do evento e a cor do texto por cima dela (escuro em cores claras, como o branco)
+      var r = parseInt(d.cor.slice(1, 3), 16), g = parseInt(d.cor.slice(3, 5), 16), bl = parseInt(d.cor.slice(5, 7), 16);
+      document.documentElement.style.setProperty("--accent", d.cor);
+      document.documentElement.style.setProperty("--accent-ink", 0.299 * r + 0.587 * g + 0.114 * bl > 160 ? "#0b0b0b" : "#ffffff");
+    }
     var faltam = d.bilhetes.filter(function (b) { return !b.titular && b.estado !== "cancelado"; }).length;
     var img = d.imagem ? (/^https:\/\//.test(d.imagem) ? d.imagem : d.imagem.replace(/^\/+/, "")) : "";
     var cores = d.cores || {};
@@ -81,7 +86,8 @@
         '<div class="b-topo"><span class="b-fase">' + esc(b.fase || "Bilhete") + '</span><span class="b-n">' + b.n + " / " + b.de + "</span></div>" +
         '<div class="b-tit">' + (b.titular ? '<span class="b-rot">Nome</span>' : "") + nome + "</div>" +
         '<div class="b-qr">' + qr(b.codigo) + (selo ? '<div class="b-selo"><span>' + selo + "</span></div>" : "") + "</div>" +
-        '<div class="b-codl">Código</div><div class="b-cod">' + esc(codigoVisivel(b.codigo)) + "</div></section>";
+        '<div class="b-codl">Código</div><div class="b-cod">' + esc(codigoVisivel(b.codigo)) + "</div>" +
+        '<img class="b-carimbo" src="img/twentysix-selo-branco.png" alt="" width="480" height="299"></section>';
     }).join("") + "</div>";
     h += '<div class="aviso dicas-bloco"><p class="dicas-t">Como entrar</p><ol class="dicas">' +
       "<li>Cada bilhete é pessoal e fica em nome de quem o vai usar.</li>" +

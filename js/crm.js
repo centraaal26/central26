@@ -648,7 +648,7 @@ export function criarCrm(ctx) {
     h += '<textarea id="cf-nome" class="p-titulo" rows="1">' + esc(c.nome) + "</textarea>";
     if (c.nome.includes(MAU)) h += '<div class="aviso">O nome veio do Multixop com acentos estragados («' + MAU + '»). Corrige-o aqui: as próximas importações não o voltam a mudar.</div>';
     h += '<div class="chips"><span class="etapa e-' + c.etapa + '">' + ETAPAS[c.etapa] + "</span>" + (s ? '<span class="rec r-' + e + '"><i></i>' + ESTADOS[e] + " · " + esc(ESTADO_AJUDA[e]) + "</span>" : "") +
-      (s?.aContactar ? '<span class="pill-at">A contactar</span>' : "") + "<span>" + esc(TIPOS[c.tipo] || "") + "</span>" + (c.codigo_multixop ? '<span class="mono">Multixop ' + esc(c.codigo_multixop) + "</span>" : "") + "</div>";
+      (s?.aContactar ? '<span class="pill-at">A contactar</span>' : "") + "<span>" + esc(TIPOS[c.tipo] || "") + "</span>" + (/^pvd/.test(c.escalao || "") ? '<span class="pill-at">Distribuidor</span>' : c.parceria === "influencer" ? '<span class="pill-at">Influencer</span>' : c.parceria === "embaixador" ? '<span class="pill-at">Embaixador</span>' : "") + (c.codigo_multixop ? '<span class="mono">Multixop ' + esc(c.codigo_multixop) + "</span>" : "") + "</div>";
     h += ctx.extraCliente ? ctx.extraCliente(c) : "";
     if (s) h += '<div class="dados">' + dado("Total no período", eur(s.total)) + dado("Faturas", num(s.docs.size)) + dado("Última compra", esc(rotData(s.ultima)), "", "há " + s.dias + " dias") +
       dado("Encomenda a cada", s.ritmo ? s.ritmo + " dias" : "—", "", s.ritmo ? "mediana entre compras" : "precisa de 3 compras") + (s.nc ? dado("Devoluções", eur(-s.nc), "at") : "") + "</div>";
@@ -699,7 +699,11 @@ export function criarCrm(ctx) {
       '<form class="form" id="form-crm-novo" novalidate><div class="campo"><label for="cn-nome">Nome</label><input id="cn-nome" required autocomplete="off" placeholder="Ex.: Barbearia do Zé"></div>' +
       '<div class="campos-2"><div class="campo"><label for="cn-etapa">Etapa</label><select id="cn-etapa">' + Object.entries(ETAPAS).map(([k, r]) => '<option value="' + k + '"' + (k === "lead" ? " selected" : "") + ">" + r + "</option>").join("") + "</select></div>" +
       '<div class="campo"><label for="cn-dist">Distrito</label><select id="cn-dist"><option value="">—</option>' + DISTRITOS.map((d) => "<option>" + d + "</option>").join("") + "</select></div></div>" +
-      '<div class="campos-2"><div class="campo"><label for="cn-conc">Concelho</label><input id="cn-conc" autocomplete="off"></div><div class="campo"><label for="cn-tel">Telefone</label><input id="cn-tel" type="tel" autocomplete="off"></div></div>' +
+      '<div class="campos-2"><div class="campo"><label for="cn-tel">Telefone</label><input id="cn-tel" type="tel" autocomplete="off"></div><div class="campo"><label for="cn-email">Email</label><input id="cn-email" type="email" autocomplete="off" placeholder="Para a fatura"></div></div>' +
+      '<div class="campo"><label for="cn-morada">Morada (rua e número)</label><input id="cn-morada" autocomplete="off" placeholder="Ex.: Rua de Santa Catarina, 100"></div>' +
+      '<div class="campos-2"><div class="campo"><label for="cn-cp">Código postal</label><input id="cn-cp" inputmode="numeric" autocomplete="off" placeholder="4400-000"></div><div class="campo"><label for="cn-conc">Localidade (concelho)</label><input id="cn-conc" autocomplete="off"></div></div>' +
+      '<div class="campos-2"><div class="campo"><label for="cn-nif">NIF</label><input id="cn-nif" inputmode="numeric" autocomplete="off"></div><div class="campo"><label for="cn-tipocli">Tipo de cliente</label><select id="cn-tipocli">' +
+        [["barbearia", "Barbearia"], ["distribuidor", "Distribuidor"], ["influencer", "Influencer"], ["embaixador", "Embaixador"]].map(([k, r]) => '<option value="' + k + '">' + r + "</option>").join("") + "</select></div></div>" +
       '<div class="acts"><button class="btn pri" type="submit">Criar</button><button class="btn sec" type="button" data-acao="fechar">Cancelar</button></div></form>';
     return '<div class="veu" data-acao="fechar"></div><aside class="painel" role="dialog" aria-label="Novo cliente" data-marca="twentysix"><div class="p-scroll">' + c + "</div></aside>";
   }
@@ -838,7 +842,12 @@ export function criarCrm(ctx) {
       const nome = $("#cn-nome").value.trim();
       if (!nome) { toast("Indica o nome.", true); return true; }
       try {
+        const email = $("#cn-email").value.trim(), tc = $("#cn-tipocli").value;
+        if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("O email não parece certo.", true); $("#cn-email").focus(); return true; }
+        const cp = $("#cn-cp").value.trim(), mcp = cp.match(/(\d{4})\s?[-–]?\s?(\d{3})/);
         const r = await api.crm.criar({ nome, etapa: $("#cn-etapa").value, distrito: $("#cn-dist").value, concelho: $("#cn-conc").value.trim(), telefone: $("#cn-tel").value.trim(),
+          email, morada: $("#cn-morada").value.trim(), codigo_postal: mcp ? mcp[1] + "-" + mcp[2] : cp, nif: $("#cn-nif").value.replace(/\s/g, ""),
+          escalao: tc === "distribuidor" ? "pvd30" : "base", parceria: ["influencer", "embaixador"].includes(tc) ? tc : "",
           tipo: $("#cn-etapa").value === "cliente" ? "particular" : "lead", origem: "manual", responsavel_id: S.eu.id });
         C.clientes[r.id] = r; C.versao++; abrir({ tipo: "cliente", id: r.id }); render(); toast("Criado");
       } catch (e) { falha(e); }

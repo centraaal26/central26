@@ -551,3 +551,14 @@ A chave em `js/config.js` é a chave **publishable**, pública por natureza. **N
 ### Acesso de programador (script 55)
 
 `perfis.dev` (só se muda na base de dados) dá a quem mantém a Central, com a sessão confirmada pelo código, o que só o CEO podia na gestão de contas: repor a palavra-passe e mudar o perfil do CEO, dar o papel de CEO, desativar ou reativar a conta do CEO. Em Equipa → pessoa, aparece ainda «Repor verificação em 2 passos» para contas da direção (telemóvel perdido). O CEO continua a poder gerir a conta do programador. O script 54 deixa qualquer pessoa guardar a palavra-passe nova na primeira entrada, antes do código.
+
+### Encomendas do Comercial com preços, ofertas e entrega (v1.56, script 59)
+- **Nova encomenda** (Logística ou ficha do cliente): morada em campos separados (rua e número, código postal, localidade) e email.
+  Um cliente que ainda não existe fica guardado no Comercial com estes dados; num cliente que já existe, a Central só preenche o que lhe falta.
+- **Tipo de cliente** (barbearia, distribuidor, influencer, embaixador) e **preço** (escalão): os preços vêm da tabela das proformas
+  (Comercial → Proformas → Tabela de preços) e a encomenda mostra o total como numa fatura (subtotal, desconto, IVA e total).
+  O preço de cada artigo pode ser mudado à mão. Os preços ficam guardados nos artigos (`itens[].preco`) e o resumo em `log_encomendas.venda`.
+- **Ofertas**: artigos que vão de oferta (`itens[].oferta`), preparados pela Logística com o resto.
+- **Quem entrega**: a Logística, o próprio comercial («Entrego eu»), a Nacex ou o cliente levanta. O comercial pode pôr-se a si próprio
+  como quem entrega (ou tirar-se) em qualquer altura; a Logística recebe sempre o aviso de encomenda nova.
+- **Novo cliente ou lead** (Comercial): email, morada, código postal, NIF e tipo de cliente.

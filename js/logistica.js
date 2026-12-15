@@ -13,6 +13,19 @@ const km = (m) => (m == null ? "—" : (m / 1000).toLocaleString("pt-PT", { maxi
 const tempo = (s) => { if (s == null) return "—"; const h = Math.floor(s / 3600), mi = Math.round((s % 3600) / 60); return (h ? h + " h " : "") + mi + " min"; };
 const nPar = (n) => n + (n === 1 ? " paragem" : " paragens");
 const uidc = () => "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// Venda (pedido do Wembley): tipo de cliente, escalão de preço e quem entrega
+const TIPOS_CLI = { barbearia: "Barbearia", distribuidor: "Distribuidor", influencer: "Influencer", embaixador: "Embaixador" };
+const ESC_TIPO = { barbearia: ["base", "pro6", "pro12"], distribuidor: ["pvd30", "pvd40", "pvd50"], influencer: ["base"], embaixador: ["base"] };
+const ENTREGA = { logistica: "A Logística entrega", eu: "Entrego eu", nacex: "Envio pela Nacex", levanta: "O cliente levanta" };
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const eur2 = (v) => (Number(v) || 0).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const numIn = (v) => (v == null || v === "" ? "" : r2(v).toFixed(2).replace(".", ","));
+const lerPreco = (t) => { const x = String(t ?? "").replace(/\s|€/g, "").replace(",", "."); if (x === "") return null; const n = Number(x); return Number.isFinite(n) && n >= 0 ? r2(n) : null; };
+export function tipoDoCliente(c) {
+  if (!c) return { tipo_cli: "barbearia", escalao: "base" };
+  const tipo = /^pvd/.test(c.escalao || "") ? "distribuidor" : ["influencer", "embaixador"].includes(c.parceria) ? c.parceria : "barbearia";
+  return { tipo_cli: tipo, escalao: ESC_TIPO[tipo].includes(c.escalao) ? c.escalao : ESC_TIPO[tipo][0] };
+}
 
 export const eLogistica = (eu) => !!eu && (eGestor(eu) || eu.departamento_id === "logistica");
 export const podeEncomendas = (eu) => !!eu && (eLogistica(eu) || eu.departamento_id === "comercial");
@@ -21,6 +34,7 @@ export const podeRotas = (eu) => podeEncomendas(eu);
 
 export function criarLogistica(ctx) {
   const { S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, crm, podeCrm, $ } = ctx;
+  const vendaPf = () => ctx.pf?.()?.venda || null;
   const stk = ctx.stk || (() => null);
   const G = (S.log = { estado: "por-carregar", locais: {}, encomendas: {}, rotas: {}, tab: "encomendas", filtro: "ativas", q: "", minhas: false,
     nova: null, aCalcular: null, verFeitas: false, imp: { remota: null, local: null, ultima: null } });
@@ -88,6 +102,12 @@ export function criarLogistica(ctx) {
     return h + vistaEncomendas();
   }
 
+  function textoEntrega(e) {
+    if (e.transportadora === "nacex") return "Envio pela Nacex";
+    if (e.transportadora === "levanta") return "O cliente levanta";
+    if (e.responsavel_id) return "Entrega: " + (e.responsavel_id === S.eu.id ? "eu" : (nomeDe(e.responsavel_id) || "—").split(" ")[0]);
+    return "Entrega: Logística";
+  }
   function cartaoEstado(e) { return '<span class="est est-' + e.estado + '">' + ESTADOS_ENC[e.estado] + "</span>"; }
   function linhaEnc(e) {
     const prep = e.itens.filter((i) => i.preparado).length, tot = e.itens.length;
@@ -96,7 +116,7 @@ export function criarLogistica(ctx) {
     const proxima = { nova: ["em_preparacao", "Começar"], em_preparacao: ["pronta", "Pronta"], pronta: ["entregue", "Entregue"], em_rota: ["entregue", "Entregue"] }[e.estado];
     return '<div class="enc-linha" data-tipo="' + e.tipo + '"><button class="enc-abrir" data-acao="enc-abrir" data-id="' + e.id + '"><span class="enc-ref mono">' + ref(e) + '</span><span class="enc-t"><span><b>' + esc(e.cliente_nome) + "</b>" +
       (e.tipo !== "encomenda" ? ' <span class="tag-tipo">' + ({ maquina: "Máquina", recolha: "Recolha", interna: "Reposição" })[e.tipo] + "</span>" : "") + "</span>" +
-      "<small>" + esc(resumo || "Sem artigos") + "</small><small>" + [e.morada ? esc(e.morada) : '<span class="at">sem morada</span>', e.woo_id ? '<span class="tag-woo">Loja online</span>' + (e.fatura_numero ? "" : ' <span class="at">por faturar</span>') : "pedida por " + esc((nomeDe(e.criado_por) || "—").split(" ")[0]), e.fatura_numero ? esc(e.fatura_numero) : ""].filter(Boolean).join(" · ") + "</small></span>" +
+      "<small>" + esc(resumo || "Sem artigos") + "</small><small>" + [e.morada ? esc(e.morada) : '<span class="at">sem morada</span>', e.woo_id ? '<span class="tag-woo">Loja online</span>' + (e.fatura_numero ? "" : ' <span class="at">por faturar</span>') : "pedida por " + esc((nomeDe(e.criado_por) || "—").split(" ")[0]), e.tipo === "encomenda" && !e.woo_id ? esc(textoEntrega(e)) : "", e.venda?.total_sem_iva != null ? '<span class="mono">' + eur2(e.venda.total_sem_iva) + " s/ IVA</span>" : "", e.fatura_numero ? esc(e.fatura_numero) : ""].filter(Boolean).join(" · ") + "</small></span>" +
       '<span class="enc-m">' + cartaoEstado(e) + (tot && ATIVOS.includes(e.estado) ? '<small class="mono">' + prep + "/" + tot + " preparados</small>" : "") +
       (e.data_prevista ? '<small class="' + (atraso ? "at" : "") + '">' + (atraso ? "Atrasada · " : "Para ") + esc(rotData(e.data_prevista)) + "</small>" : "") + "</span></button>" +
       ((podeTratar() || (podeEntregar() && entregavel(e))) && proxima ? '<button class="btn sec enc-passo" data-acao="enc-estado" data-id="' + e.id + '" data-v="' + proxima[0] + '">' + proxima[1] + "</button>" : "") + "</div>";
@@ -201,7 +221,7 @@ export function criarLogistica(ctx) {
     let h = '<div class="p-topo"><span class="migalha"><i></i>Logística / ' + ref(e) + '</span><span class="acts">' + (apaga ? '<button class="ib perigo" data-acao="enc-apagar">' + I.lixo + "Eliminar</button>" : "") + '<button class="ib" data-acao="fechar" aria-label="Fechar">' + I.x + "</button></span></div>";
     if (a.confirmar) h += '<div class="aviso erro" style="justify-content:space-between;flex-wrap:wrap">Eliminar a encomenda ' + ref(e) + "?" + '<span class="acts"><button class="btn sec" data-acao="enc-apagar-nao">Manter</button><button class="btn perigo" data-acao="enc-apagar-sim">Eliminar</button></span></div>';
     h += '<h2 style="margin:0">' + esc(e.cliente_nome) + "</h2>";
-    h += '<div class="chips">' + cartaoEstado(e) + "<span>" + esc(TIPOS_ENC[e.tipo]) + "</span><span>" + (e.woo_id ? "Loja online · " : "Pedida por " + esc(nomeDe(e.criado_por) || "—") + " ") + haQuanto(e.criado_em) + "</span></div>";
+    h += '<div class="chips">' + cartaoEstado(e) + "<span>" + esc(TIPOS_ENC[e.tipo]) + "</span><span>" + (e.woo_id ? "Loja online · " : "Pedida por " + esc(nomeDe(e.criado_por) || "—") + " ") + haQuanto(e.criado_em) + "</span>" + (e.tipo === "encomenda" && !e.woo_id ? "<span>" + esc(textoEntrega(e)) + "</span>" : "") + (e.venda ? "<span>" + esc(TIPOS_CLI[e.venda.tipo_cliente] || "Cliente") + "</span>" : "") + "</div>";
     if (e.woo_id && !e.fatura_numero && e.estado !== "cancelada") h += '<div class="aviso"><span>Encomenda paga na loja online. Falta a fatura: quem fatura cria-a no Multixop e escreve o número abaixo, em <b>N.º da fatura</b>.</span></div>';
     if (!trata && e.estado !== "nova" && e.criado_por === S.eu.id && ATIVOS.includes(e.estado)) h += '<div class="aviso">A Logística já está a tratar desta encomenda. Para mudar alguma coisa, fala com a Logística ou cancela-a.</div>';
     // passos de estado
@@ -220,19 +240,24 @@ export function criarLogistica(ctx) {
     e.itens.forEach((it) => {
       h += '<div class="cl-item' + (it.preparado ? " feito" : "") + '"><button class="chk' + (it.preparado ? " on" : "") + '" data-acao="enc-item" data-item="' + it.id + '" aria-label="' + (it.preparado ? "Desmarcar artigo" : "Marcar artigo como preparado") + '"' + (trata ? "" : " disabled") + ">" + I.check + "</button>" +
         '<input type="number" class="inp qtd" id="ei-q-' + it.id + '" data-item="' + it.id + '" data-campo="qtd" min="0" step="1" value="' + esc(it.qtd) + '" aria-label="Quantidade"' + dis + '><input type="text" id="ei-d-' + it.id + '" data-item="' + it.id + '" data-campo="descricao" value="' + esc(it.descricao) + '" aria-label="Artigo"' + dis + ">" +
-        (ed ? '<button class="ib x" data-acao="enc-item-apagar" data-item="' + it.id + '" aria-label="Remover artigo">' + I.x + "</button>" : "") + "</div>" + linhaStock(e, it, trata);
+        (it.oferta ? '<span class="ne-oferta-tag">Oferta</span>' : "") + (ed ? '<button class="ib x" data-acao="enc-item-apagar" data-item="' + it.id + '" aria-label="Remover artigo">' + I.x + "</button>" : "") + "</div>" + linhaStock(e, it, trata);
     });
     if (ed) h += '<label class="cl-add">' + I.plus + '<span class="sr">Adicionar artigo</span><input id="enc-novoitem" placeholder="Adicionar artigo (ex.: 6 CLAY) e carregar em Enter" autocomplete="off" list="lista-produtos"></label>' + listaProdutos();
     h += "</section>";
+    if (e.venda) h += blocoVenda(e);
     // dados
     const pessoasLog = ativos().filter((p) => ["logistica", "comercial"].includes(p.departamento_id) || eGestor(p));
     h += '<div class="props">' +
       '<label for="enc-tipo">Tipo</label><select id="enc-tipo"' + dis + ">" + Object.entries(TIPOS_ENC).map(([k, r]) => '<option value="' + k + '"' + (e.tipo === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
       '<label for="enc-prio">Prioridade</label><select id="enc-prio"' + dis + ">" + Object.entries(PRIORIDADES).map(([k, r]) => '<option value="' + k + '"' + (e.prioridade === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
       '<label for="enc-data">Para quando</label><input id="enc-data" type="date" value="' + esc(e.data_prevista || "") + '"' + dis + ">" +
-      '<label for="enc-resp">Quem entrega</label><select id="enc-resp"' + (trata ? "" : " disabled") + '><option value="">Logística (qualquer pessoa)</option>' + pessoasLog.map((p) => '<option value="' + p.id + '"' + (e.responsavel_id === p.id ? " selected" : "") + ">" + esc(p.nome) + "</option>").join("") + "</select>" +
+      '<label for="enc-resp">Quem entrega</label>' + (trata
+        ? '<select id="enc-resp"><option value="">Logística (qualquer pessoa)</option>' + pessoasLog.map((p) => '<option value="' + p.id + '"' + (e.responsavel_id === p.id ? " selected" : "") + ">" + esc(p.nome) + "</option>").join("") + "</select>"
+        : '<select id="enc-resp"' + (podeEntregar() && ATIVOS.includes(e.estado) && (!e.responsavel_id || e.responsavel_id === S.eu.id) ? "" : " disabled") + '><option value="">Logística (qualquer pessoa)</option><option value="' + S.eu.id + '"' + (e.responsavel_id === S.eu.id ? " selected" : "") + ">Eu (" + esc(S.eu.nome || "") + ")</option>" +
+          (e.responsavel_id && e.responsavel_id !== S.eu.id ? '<option value="' + e.responsavel_id + '" selected>' + esc(nomeDe(e.responsavel_id) || "—") + "</option>" : "") + "</select>") +
       '<label for="enc-cliente">Cliente</label><input id="enc-cliente" value="' + esc(e.cliente_nome) + '"' + dis + ">" +
       '<label for="enc-contacto">Contacto</label><input id="enc-contacto" type="tel" value="' + esc(e.contacto) + '"' + dis + ">" +
+      (e.envio?.email || (ed && e.tipo === "encomenda") ? '<label for="enc-email">Email</label><input id="enc-email" type="email" value="' + esc(e.envio?.email || "") + '"' + dis + ">" : "") +
       '<label for="enc-morada">Morada</label><input id="enc-morada" value="' + esc(e.morada) + '" placeholder="Com código postal, para a rota"' + dis + ">" +
       (e.lat != null ? '<span class="ajuda"><a href="' + navegarGoogle(e) + '" target="_blank" rel="noopener">Abrir no Google Maps</a> · <a href="' + navegarWaze(e) + '" target="_blank" rel="noopener">Waze</a></span>' : "") +
       '<label for="enc-fatnum">N.º da fatura</label><input id="enc-fatnum" value="' + esc(e.fatura_numero) + '" placeholder="Ex.: Fac 26DNT/512"' + dis + ">" +
@@ -247,6 +272,20 @@ export function criarLogistica(ctx) {
     const pe = "<span>" + (e.entregue_em ? "Entregue por " + esc(nomeDe(e.entregue_por) || "—") + " " + haQuanto(e.entregue_em) : e.atualizado_por ? "Alterada por " + esc(nomeDe(e.atualizado_por) || "—") + " " + haQuanto(e.atualizado_em) : "") + "</span>";
     return mold(h, pe);
   }
+  /* ---------- resumo da venda (preços da altura em que a encomenda foi feita) ---------- */
+  function blocoVenda(e) {
+    const vd = e.venda, v = vendaPf();
+    const pagos = e.itens.filter((i) => !i.oferta && i.preco != null), ofertas = e.itens.filter((i) => i.oferta);
+    let h = '<section class="p-sec"><h3>Venda <span class="mono">' + esc(TIPOS_CLI[vd.tipo_cliente] || "") + (v ? " · " + esc(v.curtoEsc(vd.escalao)) : "") + '</span></h3><div class="tabela-scroll"><table class="crm-tabela ne-venda"><thead><tr><th>Artigo</th><th class="n">Qtd.</th><th class="n">Preço</th><th class="n">Total</th></tr></thead><tbody>' +
+      pagos.map((i) => "<tr><td>" + esc(i.descricao) + '</td><td class="n">' + esc(i.qtd) + '</td><td class="n">' + eur2(i.preco) + '</td><td class="n">' + eur2(r2((+i.qtd || 0) * i.preco)) + "</td></tr>").join("") +
+      ofertas.map((i) => "<tr><td>" + esc(i.descricao) + ' <span class="ne-oferta-tag">Oferta</span></td><td class="n">' + esc(i.qtd) + '</td><td class="n">—</td><td class="n">0,00 €</td></tr>').join("") + "</tbody></table></div>";
+    const sem = e.itens.filter((i) => !i.oferta && i.preco == null);
+    if (sem.length) h += '<p class="muted">Sem preço: ' + esc(sem.map((i) => i.qtd + "× " + i.descricao).join(", ")) + ".</p>";
+    if (v) h += v.htmlTotais({ itens: pagos.map((i) => ({ codigo: i.codigo || null, qtd: +i.qtd || 0, preco: +i.preco })), escalao: vd.escalao, parceria: vd.parceria || "", desc_embaixador: vd.desc_pct || 0, iva: vd.iva ?? 23, estado: "faturada" });
+    else h += '<div class="pf-totais"><div><span>Total sem IVA</span><b>' + eur2(vd.total_sem_iva) + '</b></div><div class="tot"><span>Total</span><b>' + eur2(vd.total) + "</b></div></div>";
+    return h + "</section>";
+  }
+
   /* ---------- envio pela Nacex: ficha para copiar para o portal e tracking ---------- */
   // Morada de envio: a da ficha do cliente (proforma) ou a da encomenda, com o código postal e a localidade em qualquer ordem
   function moradaEnvio(e) {
@@ -493,10 +532,12 @@ export function criarLogistica(ctx) {
     setTimeout(() => { if (saiu.length) toast("Saiu do stock: " + saiu.join(", ")); else if (voltou.length) toast("Voltou ao stock: " + voltou.join(", ")); }, 1600);
     stk()?.recarregar?.();
   }
-  function listaProdutos() {
+  function listaProdutos(precos) {
     const st = produtosStock().map((p) => p.nome);
     const prods = S.crm?.produtos ? Object.values(S.crm.produtos).map((p) => p.descricao) : [];
-    const todos = [...new Set([...st, ...prods])];
+    // numa venda, primeiro os produtos com preço na tabela
+    const tabela = precos && vendaPf()?.pronto() ? vendaPf().catalogo().map((x) => x.desc) : [];
+    const todos = [...new Set([...tabela, ...st, ...prods])];
     if (!todos.length) return "";
     return '<datalist id="lista-produtos">' + todos.slice(0, 700).map((p) => '<option value="' + esc(p) + '">').join("") + "</datalist>";
   }
@@ -512,21 +553,78 @@ export function criarLogistica(ctx) {
   }
   function clientesCrm() { return S.crm?.clientes ? Object.values(S.crm.clientes).filter((c) => c.tipo !== "interno") : []; }
 
+  // Preços só nas encomendas de produtos feitas por quem vende (Comercial e direção)
+  const comPrecos = (n) => podeCrm(S.eu) && (n.tipo || "encomenda") === "encomenda";
+  const comOfertas = (n) => (n.tipo || "encomenda") === "encomenda";
+  function vendaDe(n, cid) {
+    const v = vendaPf(), par = ["influencer", "embaixador"].includes(n.tipo_cli) ? n.tipo_cli : "";
+    return { itens: n.itens.filter((i) => i.preco != null && String(i.descricao || "").trim()).map((i) => ({ codigo: i.codigo || null, qtd: Math.max(0, +i.qtd || 0), preco: +i.preco })),
+      escalao: n.escalao || "base", parceria: par, desc_embaixador: v ? v.pctPar(par) : 0, iva: v ? +v.cfg().iva : 23, cliente_id: cid || null };
+  }
+  function precoTabela(n, it) { const v = vendaPf(); return v && it.codigo ? v.precoDe(it.codigo, n.escalao || "base") : null; }
+  // volta a ir buscar os preços da tabela (quando muda o escalão ou o artigo), sem mexer nos que foram escritos à mão
+  function aplicarPrecos(n) {
+    const v = vendaPf(); if (!v) return;
+    for (const it of n.itens) { it.codigo = v.codigoDe(it.descricao) || null; if (!it.mudado) it.preco = precoTabela(n, it); }
+  }
+  function htmlResumoNova(n) {
+    const v = vendaPf(); if (!v) return "";
+    if (!v.pronto()) return '<div class="esqueleto"><i style="width:40%"></i></div>';
+    const comArtigo = n.itens.filter((i) => String(i.descricao || "").trim()), semPreco = comArtigo.filter((i) => i.preco == null);
+    const cid = clientesCrm().find((x) => x.nome === (n.cliente_nome || "").trim())?.id;
+    return (semPreco.length ? '<p class="ne-aviso">' + (semPreco.length === 1 ? "Um artigo não tem" : semPreco.length + " artigos não têm") + " preço na tabela: escreve o preço ou escolhe o artigo da lista.</p>" : "") +
+      v.htmlTotais({ ...vendaDe(n, cid), estado: ["influencer", "embaixador"].includes(n.tipo_cli) ? "sem-patamar" : "rascunho" });
+  }
+  function linhaNova(n, it, precos, oferta) {
+    const id = it.id, tabela = precos && !oferta ? precoTabela(n, it) : null;
+    return '<div class="ne-l' + (precos ? "" : " sem-preco") + (oferta ? " oferta" : "") + '">' +
+      '<label class="sr" for="ni-q-' + id + '">Quantidade</label><input class="inp qtd q" type="number" min="1" step="1" id="ni-q-' + id + '" data-novo-item="' + id + '" data-campo="qtd" value="' + esc(it.qtd) + '"' + (oferta ? ' data-oferta="1"' : "") + ">" +
+      '<label class="sr" for="ni-d-' + id + '">' + (oferta ? "Produto oferecido" : "Artigo") + '</label><input class="inp d" id="ni-d-' + id + '" data-novo-item="' + id + '" data-campo="descricao" value="' + esc(it.descricao) + '" placeholder="' + (oferta ? "Produto oferecido" : "Artigo") + '" list="lista-produtos" autocomplete="off"' + (oferta ? ' data-oferta="1"' : "") + ">" +
+      (precos ? (oferta ? '<span class="p ne-oferta-tag">Oferta</span><span class="t mono">0,00 €</span>'
+        : '<span class="p ne-preco"><label class="sr" for="ni-p-' + id + '">Preço por unidade, sem IVA</label><input class="inp" id="ni-p-' + id + '" data-novo-item="' + id + '" data-campo="preco" inputmode="decimal" value="' + numIn(it.preco) + '" placeholder="—" autocomplete="off"><i>€</i></span>' +
+          '<span class="t mono" id="ni-t-' + id + '">' + (it.preco != null ? eur2(r2((+it.qtd || 0) * it.preco)) : "—") + "</span>" +
+          '<small class="ne-tab" id="ni-tab-' + id + '"' + (it.mudado && tabela != null && tabela !== it.preco ? "" : " hidden") + ">Tabela: " + (tabela != null ? eur2(tabela) : "") + "</small>") : "") +
+      '<button type="button" class="ib x" data-acao="' + (oferta ? "ne-oferta-apagar" : "ne-item-apagar") + '" data-item="' + id + '" aria-label="Remover"' + (!oferta && n.itens.length < 2 ? " hidden" : "") + ">" + I.x + "</button></div>";
+  }
+
   function painelNova(a) {
-    const n = G.nova || (G.nova = { itens: [{ id: uidc(), descricao: "", qtd: 1 }], ...a.pre });
-    const cli = clientesCrm();
+    const n = G.nova || (G.nova = { itens: [{ id: uidc(), descricao: "", qtd: 1 }], ofertas: [], entrega: "logistica", novo_cli: true, ...a.pre });
+    if (!n.ofertas) n.ofertas = [];
+    if (!n.tipo_cli) Object.assign(n, tipoDoCliente(null));
+    const cli = clientesCrm(), precos = comPrecos(n), v = vendaPf();
+    if (precos && v && !v.pronto()) v.carregar().then(() => { if (S.aberto?.tipo === "enc-nova" && G.nova) { guardarNova(); aplicarPrecos(G.nova); renderPainel(true); } });
+    const existe = !!cli.find((x) => x.nome === (n.cliente_nome || "").trim());
+    const sel = (id, opcoes, atual) => '<select id="' + id + '">' + opcoes.map(([k, r]) => '<option value="' + k + '"' + (atual === k ? " selected" : "") + ">" + esc(r) + "</option>").join("") + "</select>";
     let c = '<div class="p-topo"><span class="migalha"><i></i>Logística</span><button class="ib" data-acao="fechar" aria-label="Fechar">' + I.x + '</button></div><h2 style="margin:0">Nova encomenda</h2>' +
-      '<form class="form" id="form-enc" novalidate><div class="campos-2"><div class="campo"><label for="ne-tipo">Tipo</label><select id="ne-tipo">' + Object.entries(TIPOS_ENC).map(([k, r]) => '<option value="' + k + '"' + ((n.tipo || "encomenda") === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select></div>" +
-      '<div class="campo"><label for="ne-prio">Prioridade</label><select id="ne-prio">' + Object.entries(PRIORIDADES).map(([k, r]) => '<option value="' + k + '"' + ((n.prioridade || "media") === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select></div></div>" +
-      '<div class="campo"><label for="ne-cliente">Cliente ou destino</label><input id="ne-cliente" required value="' + esc(n.cliente_nome || "") + '" autocomplete="off" placeholder="Ex.: Barbearia do Zela"' + (cli.length ? ' list="lista-clientes"' : "") + ">" +
-      (cli.length ? '<datalist id="lista-clientes">' + cli.slice(0, 1500).map((x) => '<option value="' + esc(x.nome) + '">' + esc([x.concelho, x.distrito].filter(Boolean).join(", ")) + "</option>").join("") + '</datalist><span class="ajuda">Ao escolher um cliente do CRM, a morada e o contacto são preenchidos.</span>' : "") + "</div>" +
-      '<div class="campos-2"><div class="campo"><label for="ne-contacto">Contacto</label><input id="ne-contacto" type="tel" value="' + esc(n.contacto || "") + '" autocomplete="off"></div><div class="campo"><label for="ne-data">Para quando</label><input id="ne-data" type="date" value="' + esc(n.data_prevista || "") + '"></div></div>' +
-      '<div class="campo"><label for="ne-morada">Morada de entrega</label><input id="ne-morada" value="' + esc(n.morada || "") + '" placeholder="Rua, número, código postal e localidade" autocomplete="off"></div>' +
-      '<div class="campo"><span class="rot">Artigos</span><div class="ne-itens">' + n.itens.map((it) => '<div class="ne-item"><label class="sr" for="ni-q-' + it.id + '">Quantidade</label><input class="inp qtd" type="number" min="1" step="1" id="ni-q-' + it.id + '" data-novo-item="' + it.id + '" data-campo="qtd" value="' + esc(it.qtd) + '">' +
-        '<label class="sr" for="ni-d-' + it.id + '">Artigo</label><input class="inp" id="ni-d-' + it.id + '" data-novo-item="' + it.id + '" data-campo="descricao" value="' + esc(it.descricao) + '" placeholder="Artigo" list="lista-produtos" autocomplete="off">' +
-        (n.itens.length > 1 ? '<button type="button" class="ib x" data-acao="ne-item-apagar" data-item="' + it.id + '" aria-label="Remover artigo">' + I.x + "</button>" : "") + "</div>").join("") + listaProdutos() +
-      '<button type="button" class="btn sec" data-acao="ne-item" style="align-self:flex-start">' + I.plus + "Mais um artigo</button></div></div>" +
-      '<div class="campos-2"><div class="campo"><label for="ne-fatnum">N.º da fatura</label><input id="ne-fatnum" value="' + esc(n.fatura_numero || "") + '" placeholder="Ex.: Fac 26DNT/512" autocomplete="off"></div>' +
+      '<form class="form" id="form-enc" novalidate><div class="campos-2"><div class="campo"><label for="ne-tipo">Tipo</label>' + sel("ne-tipo", Object.entries(TIPOS_ENC), n.tipo || "encomenda") + "</div>" +
+      '<div class="campo"><label for="ne-prio">Prioridade</label>' + sel("ne-prio", Object.entries(PRIORIDADES), n.prioridade || "media") + "</div></div>";
+    // cliente
+    c += '<fieldset class="ne-bloco"><legend>Cliente</legend>' +
+      '<div class="campo"><label for="ne-cliente">Nome do cliente ou destino</label><input id="ne-cliente" required value="' + esc(n.cliente_nome || "") + '" autocomplete="off" placeholder="Ex.: Barbearia do Zela"' + (cli.length ? ' list="lista-clientes"' : "") + ">" +
+      (cli.length ? '<datalist id="lista-clientes">' + cli.slice(0, 1500).map((x) => '<option value="' + esc(x.nome) + '">' + esc([x.concelho, x.distrito].filter(Boolean).join(", ")) + "</option>").join("") + '</datalist><span class="ajuda">Ao escolher um cliente do Comercial, os dados são preenchidos.</span>' : "") + "</div>" +
+      (podeCrm(S.eu) ? '<label class="chk-txt" id="ne-novo-cli-l"' + (existe || !(n.cliente_nome || "").trim() ? " hidden" : "") + '><input type="checkbox" id="ne-novo-cli"' + (n.novo_cli !== false ? " checked" : "") + "> Guardar como cliente novo no Comercial</label>" : "") +
+      '<div class="campos-2"><div class="campo"><label for="ne-contacto">Telefone</label><input id="ne-contacto" type="tel" value="' + esc(n.contacto || "") + '" autocomplete="off"></div>' +
+      '<div class="campo"><label for="ne-email">Email</label><input id="ne-email" type="email" value="' + esc(n.email || "") + '" autocomplete="off" placeholder="Para a fatura"></div></div>' +
+      '<div class="campo"><label for="ne-rua">Morada (rua e número)</label><input id="ne-rua" value="' + esc(n.rua || "") + '" placeholder="Ex.: Rua de Santa Catarina, 100" autocomplete="off"></div>' +
+      '<div class="campos-2 ne-cp"><div class="campo"><label for="ne-cp">Código postal</label><input id="ne-cp" value="' + esc(n.cp || "") + '" inputmode="numeric" placeholder="4400-000" autocomplete="off"></div>' +
+      '<div class="campo"><label for="ne-loc">Localidade</label><input id="ne-loc" value="' + esc(n.localidade || "") + '" placeholder="Ex.: Vila Nova de Gaia" autocomplete="off"></div></div>' +
+      (precos ? '<div class="campos-2"><div class="campo"><label for="ne-tipocli">Tipo de cliente</label>' + sel("ne-tipocli", Object.entries(TIPOS_CLI), n.tipo_cli) + "</div>" +
+        '<div class="campo"><label for="ne-esc">Preço</label>' + sel("ne-esc", ESC_TIPO[n.tipo_cli].map((k) => [k, v ? v.nomeEsc(k) : k]), n.escalao) +
+        (["influencer", "embaixador"].includes(n.tipo_cli) && v ? '<span class="ajuda">Preço profissional com ' + esc(String(v.pctPar(n.tipo_cli)).replace(".", ",")) + "% de desconto de " + n.tipo_cli + ".</span>" : "") + "</div></div>" : "") +
+      "</fieldset>";
+    // artigos
+    c += '<fieldset class="ne-bloco"><legend>Artigos</legend>' + (precos ? '<div class="ne-l ne-cab" aria-hidden="true"><span class="q">Qtd.</span><span class="d">Artigo</span><span class="p">Preço un.</span><span class="t">Total</span><span></span></div>' : "") +
+      '<div class="ne-itens">' + n.itens.map((it) => linhaNova(n, it, precos, false)).join("") + "</div>" + listaProdutos(precos) +
+      '<button type="button" class="btn sec" data-acao="ne-item">' + I.plus + "Mais um artigo</button>" +
+      (comOfertas(n) ? '<div class="ne-ofertas"><span class="rot">Ofertas</span>' + (n.ofertas.length ? '<div class="ne-itens">' + n.ofertas.map((it) => linhaNova(n, it, precos, true)).join("") + "</div>" : '<p class="muted">Produtos que vão de oferta ao cliente: a Logística prepara-os com a encomenda.</p>') +
+        '<button type="button" class="btn sec" data-acao="ne-oferta">' + I.plus + "Juntar oferta</button></div>" : "") +
+      (precos ? '<div id="ne-resumo" class="ne-resumo">' + htmlResumoNova(n) + '</div><p class="muted ne-nota">Preços sem IVA, da tabela de preços do Comercial. Este resumo não é a fatura.</p>' : "") +
+      "</fieldset>";
+    // entrega
+    c += '<fieldset class="ne-bloco"><legend>Entrega</legend><div class="campos-2"><div class="campo"><label for="ne-entrega">Quem entrega</label>' + sel("ne-entrega", Object.entries(ENTREGA), n.entrega || "logistica") +
+      (n.entrega === "eu" ? '<span class="ajuda">A Logística prepara a encomenda e avisa-te quando estiver pronta.</span>' : n.entrega === "nacex" ? '<span class="ajuda">A Logística prepara a encomenda e cria o envio na Nacex.</span>' : "") + "</div>" +
+      '<div class="campo"><label for="ne-data">Para quando</label><input id="ne-data" type="date" value="' + esc(n.data_prevista || "") + '"></div></div></fieldset>';
+    c += '<div class="campos-2"><div class="campo"><label for="ne-fatnum">N.º da fatura</label><input id="ne-fatnum" value="' + esc(n.fatura_numero || "") + '" placeholder="Ex.: Fac 26DNT/512" autocomplete="off"></div>' +
       '<div class="campo"><label for="ne-fatura">Ficheiro da fatura</label><input id="ne-fatura" type="file" accept="application/pdf,image/*"><span class="ajuda">PDF ou fotografia, até 10 MB.</span></div></div>' +
       '<div class="campo"><label for="ne-notas">Notas</label><textarea id="ne-notas" placeholder="Horário, a quem entregar, cuidados…">' + esc(n.notas || "") + "</textarea></div>" +
       '<div class="acts"><button class="btn pri" type="submit"' + (G.aEnviar ? " disabled" : "") + ">" + (G.aEnviar ? "A enviar…" : "Enviar para a Logística") + '</button><button class="btn sec" type="button" data-acao="fechar">Cancelar</button></div></form>';
@@ -565,16 +663,43 @@ export function criarLogistica(ctx) {
 
   async function criarEncomenda(f) {
     const n = G.nova || {};
-    const cliente = $("#ne-cliente").value.trim();
-    const itens = (n.itens || []).map((it) => { const descricao = String(it.descricao || "").trim(); const pid = ligarProduto(descricao); return { id: it.id, descricao, qtd: Math.max(1, +it.qtd || 1), preparado: false, ...(pid ? { produto_id: pid } : {}) }; }).filter((it) => it.descricao);
-    if (!cliente) { toast("Indica o cliente ou o destino.", true); $("#ne-cliente").focus(); return; }
+    const cliente = String(n.cliente_nome || "").trim();
+    const linha = (it, oferta) => { const descricao = String(it.descricao || "").trim(); const pid = ligarProduto(descricao);
+      return { id: it.id, descricao, qtd: Math.max(1, +it.qtd || 1), preparado: false, ...(pid ? { produto_id: pid } : {}), ...(oferta ? { oferta: true, preco: 0 } : {}) }; };
+    const precos = comPrecos(n), v = vendaPf();
+    const itens = (n.itens || []).map((it) => ({ ...linha(it, false), ...(precos && it.preco != null ? { preco: r2(it.preco), ...(it.codigo ? { codigo: it.codigo } : {}) } : {}) })).filter((it) => it.descricao);
+    const ofertas = comOfertas(n) ? (n.ofertas || []).map((it) => linha(it, true)).filter((it) => it.descricao) : [];
+    if (!cliente) { toast("Indica o cliente ou o destino.", true); $("#ne-cliente")?.focus(); return; }
     if (!itens.length) { toast("Junta pelo menos um artigo.", true); return; }
-    const crm = clientesCrm().find((x) => x.nome === cliente);
-    const dados = { tipo: $("#ne-tipo").value, prioridade: $("#ne-prio").value, cliente_nome: cliente, crm_cliente_id: crm?.id || null, contacto: $("#ne-contacto").value.trim(),
-      morada: $("#ne-morada").value.trim(), data_prevista: $("#ne-data").value || null, itens, fatura_numero: $("#ne-fatnum").value.trim(), notas: $("#ne-notas").value };
-    const ficheiro = $("#ne-fatura").files?.[0];
+    let crmCli = clientesCrm().find((x) => x.nome === cliente);
+    const email = String(n.email || "").trim(), rua = String(n.rua || "").trim(), cp = normalizarCp(n.cp), localidade = String(n.localidade || "").trim(), contacto = String(n.contacto || "").trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast("O email não parece certo.", true); $("#ne-email")?.focus(); return; }
+    const par = ["influencer", "embaixador"].includes(n.tipo_cli) ? n.tipo_cli : "";
+    const ficheiro = $("#ne-fatura")?.files?.[0];
     if (ficheiro && ficheiro.size > 10 * 1024 * 1024) { toast("A fatura tem mais de 10 MB.", true); return; }
     G.aEnviar = true; renderPainel(true);
+    // cliente novo: fica no Comercial com os dados completos; cliente que já existe: completa o que lhe falta
+    if (podeCrm(S.eu)) {
+      try {
+        if (!crmCli && n.novo_cli !== false && (n.tipo || "encomenda") !== "interna") {
+          crmCli = await api.crm.criar({ nome: cliente, etapa: "cliente", tipo: "particular", origem: "manual", responsavel_id: S.eu.id, telefone: contacto, email, morada: rua, codigo_postal: cp, concelho: localidade,
+            ...(precos ? { escalao: n.escalao || "base", parceria: par } : {}) });
+          if (S.crm?.clientes) { S.crm.clientes[crmCli.id] = crmCli; if ("versao" in S.crm) S.crm.versao++; }
+        } else if (crmCli) {
+          const falta = {};
+          for (const [k, val] of [["telefone", contacto], ["email", email], ["morada", rua], ["codigo_postal", cp], ["concelho", localidade]]) if (val && !String(crmCli[k] || "").trim()) falta[k] = val;
+          if (Object.keys(falta).length) { const r = await api.crm.atualizar(crmCli.id, falta); if (S.crm?.clientes) S.crm.clientes[r.id] = r; }
+        }
+      } catch (e) { toast("A ficha do cliente no Comercial não foi atualizada: " + e.message, true); }
+    }
+    const dados = { tipo: n.tipo || "encomenda", prioridade: n.prioridade || "media", cliente_nome: cliente, crm_cliente_id: crmCli?.id || null, contacto,
+      morada: moradaJunta({ rua, cp, localidade }), data_prevista: n.data_prevista || null, itens: itens.concat(ofertas), fatura_numero: String(n.fatura_numero || "").trim(), notas: n.notas || "",
+      transportadora: n.entrega === "nacex" ? "nacex" : n.entrega === "levanta" ? "levanta" : "", responsavel_id: n.entrega === "eu" ? S.eu.id : null };
+    if (email || rua || cp || localidade) dados.envio = { nome: cliente, telefone: contacto, email, morada: rua, cp, localidade };
+    if (precos && v) {
+      const t = v.totais(vendaDe(n, crmCli?.id));
+      dados.venda = { tipo_cliente: n.tipo_cli, escalao: n.escalao || "base", parceria: par, desc_pct: v.pctPar(par), iva: +v.cfg().iva, total_sem_iva: t.base, total: t.total };
+    }
     try {
       let r = await api.log.encomendas.criar(dados);
       G.encomendas[r.id] = r;
@@ -733,8 +858,13 @@ export function criarLogistica(ctx) {
       case "enc-apagar-nao": S.aberto = { ...S.aberto, confirmar: false }; renderPainel(true); return true;
       case "enc-apagar-sim": { const eid = S.aberto.id, antes = G.encomendas[eid]; delete G.encomendas[eid]; fechar(); render(); api.log.encomendas.apagar(eid).then(() => toast("Encomenda eliminada")).catch((e) => { G.encomendas[eid] = antes; render(); falha(e); }); return true; }
       case "enc-fatura-ver": { const e = G.encomendas[S.aberto?.id]; if (e?.fatura_ficheiro) api.log.urlFatura(e.fatura_ficheiro).then((u) => { const a = document.createElement("a"); a.href = u; a.target = "_blank"; a.rel = "noopener"; a.click(); }).catch(falha); return true; }
-      case "ne-item": guardarNova(); G.nova.itens.push({ id: uidc(), descricao: "", qtd: 1 }); renderPainel(true); setTimeout(() => { const l = document.querySelectorAll('[data-novo-item][data-campo="descricao"]'); l[l.length - 1]?.focus(); }, 0); return true;
+      case "ne-item": case "ne-oferta": {
+        guardarNova(); const novo = { id: uidc(), descricao: "", qtd: 1 };
+        (acao === "ne-item" ? G.nova.itens : G.nova.ofertas).push(novo); renderPainel(true);
+        setTimeout(() => document.getElementById("ni-d-" + novo.id)?.focus(), 0); return true;
+      }
       case "ne-item-apagar": guardarNova(); G.nova.itens = G.nova.itens.filter((i) => i.id !== el.dataset.item); renderPainel(true); return true;
+      case "ne-oferta-apagar": guardarNova(); G.nova.ofertas = G.nova.ofertas.filter((i) => i.id !== el.dataset.item); renderPainel(true); return true;
       case "rota-nova": G.aCalcular = null; abrir({ tipo: "rota-nova", pre: el.dataset.enc ? [el.dataset.enc] : [] }); return true;
       case "rota-estado": { const r = G.rotas[id]; if (r) api.log.rotas.atualizar(id, { estado: el.dataset.v }).then((x) => { G.rotas[id] = x; render(); toast(el.dataset.v === "em_curso" ? "Rota começada. Boa viagem!" : "Rota concluída"); }).catch(falha); return true; }
       case "rota-recalcular": recalcular(id); return true;
@@ -766,31 +896,68 @@ export function criarLogistica(ctx) {
   }
   function preDeCliente(cid) {
     const c = S.crm?.clientes?.[cid]; if (!c) return null;
-    const local = [c.codigo_postal, c.freguesia || c.concelho].filter(Boolean).join(" ");
-    return { cliente_nome: c.nome, contacto: c.telefone || "", morada: [c.morada, c.morada && local && c.morada.includes(c.codigo_postal || "§") ? "" : local].filter(Boolean).join(", ") };
+    const m = partirMorada(c.morada || "");
+    return { cliente_nome: c.nome, contacto: c.telefone || "", email: c.email || "", rua: m.rua || c.morada || "", cp: normalizarCp(c.codigo_postal) || m.cp || "", localidade: m.localidade || c.concelho || c.freguesia || "", ...tipoDoCliente(c) };
   }
+  // junta os dados do cliente do Comercial aos campos vazios do formulário
+  function preencherDeCliente(c) {
+    const n = G.nova, p = preDeCliente(c.id); if (!n || !p) return;
+    for (const k of ["contacto", "email", "rua", "cp", "localidade"]) if (!String(n[k] || "").trim()) n[k] = p[k];
+    n.tipo_cli = p.tipo_cli; n.escalao = p.escalao;
+    aplicarPrecos(n);
+  }
+  const moradaJunta = (n) => [String(n.rua || "").trim(), [normalizarCp(n.cp) || String(n.cp || "").trim(), String(n.localidade || "").trim()].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   function guardarNova() {
     if (!G.nova) return;
-    const v = (id) => document.getElementById(id)?.value;
-    Object.assign(G.nova, { tipo: v("ne-tipo") ?? G.nova.tipo, prioridade: v("ne-prio") ?? G.nova.prioridade, cliente_nome: v("ne-cliente") ?? G.nova.cliente_nome, contacto: v("ne-contacto") ?? G.nova.contacto,
-      data_prevista: v("ne-data") ?? G.nova.data_prevista, morada: v("ne-morada") ?? G.nova.morada, fatura_numero: v("ne-fatnum") ?? G.nova.fatura_numero, notas: v("ne-notas") ?? G.nova.notas });
+    const n = G.nova, v = (id) => document.getElementById(id)?.value;
+    const campos = { tipo: "ne-tipo", prioridade: "ne-prio", cliente_nome: "ne-cliente", contacto: "ne-contacto", email: "ne-email", rua: "ne-rua", cp: "ne-cp", localidade: "ne-loc",
+      tipo_cli: "ne-tipocli", escalao: "ne-esc", entrega: "ne-entrega", data_prevista: "ne-data", fatura_numero: "ne-fatnum", notas: "ne-notas" };
+    for (const [k, id] of Object.entries(campos)) { const x = v(id); if (x != null) n[k] = x; }
+    const nc = document.getElementById("ne-novo-cli"); if (nc) n.novo_cli = nc.checked;
+  }
+
+  // atualiza o total da linha e o resumo sem redesenhar o formulário (para não perder o cursor)
+  function atualizarResumo(it) {
+    const n = G.nova; if (!n) return;
+    if (it && !n.ofertas?.includes(it)) {
+      const tt = document.getElementById("ni-t-" + it.id); if (tt) tt.textContent = it.preco != null ? eur2(r2((+it.qtd || 0) * it.preco)) : "—";
+      const tb = document.getElementById("ni-tab-" + it.id), tab = precoTabela(n, it);
+      if (tb) { tb.hidden = !(it.mudado && tab != null && tab !== it.preco); tb.textContent = "Tabela: " + (tab != null ? eur2(tab) : ""); }
+    }
+    const r = document.getElementById("ne-resumo"); if (r) r.innerHTML = htmlResumoNova(n);
   }
 
   const timers = {};
   function escrever(e) {
     const t = e.target;
     if (t.id === "enc-q") { G.q = t.value; const pos = t.selectionStart; render(); const n = $("#enc-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return true; }
-    if (t.dataset.novoItem && G.nova) { const it = G.nova.itens.find((x) => x.id === t.dataset.novoItem); if (it) it[t.dataset.campo] = t.value; return true; }
+    if (t.dataset.novoItem && G.nova) {
+      const n = G.nova, it = n.itens.find((x) => x.id === t.dataset.novoItem) || n.ofertas?.find((x) => x.id === t.dataset.novoItem); if (!it) return true;
+      const campo = t.dataset.campo;
+      if (campo === "preco") { it.preco = lerPreco(t.value); it.mudado = t.value.trim() !== ""; if (!it.mudado) it.preco = precoTabela(n, it); }
+      else it[campo] = t.value;
+      if (campo === "descricao" && !t.dataset.oferta) {
+        const v = vendaPf(); it.codigo = v ? v.codigoDe(t.value) || null : null;
+        if (!it.mudado) { it.preco = precoTabela(n, it); const pi = document.getElementById("ni-p-" + it.id); if (pi) pi.value = numIn(it.preco); }
+      }
+      atualizarResumo(it);
+      return true;
+    }
     if (t.id === "ne-cliente") {
       guardarNova();
-      const c = clientesCrm().find((x) => x.nome === t.value);
-      if (c) { const p = preDeCliente(c.id); const m = $("#ne-morada"), k = $("#ne-contacto"); if (m && !m.value) m.value = p.morada; if (k && !k.value) k.value = p.contacto || ""; guardarNova(); }
+      const c = clientesCrm().find((x) => x.nome === t.value.trim());
+      const l = document.getElementById("ne-novo-cli-l"); if (l) l.hidden = !!c || !t.value.trim();
+      if (c && G.nova._cli !== c.id) {
+        G.nova._cli = c.id; preencherDeCliente(c); renderPainel(true);
+        const x = $("#ne-cliente"); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); }
+      } else if (!c) G.nova._cli = null;
       return true;
     }
     if (S.aberto?.tipo === "encomenda") {
       const e = G.encomendas[S.aberto.id]; if (!e) return false;
       const campos = { "enc-cliente": "cliente_nome", "enc-contacto": "contacto", "enc-morada": "morada", "enc-fatnum": "fatura_numero", "enc-notas": "notas" };
       if (campos[t.id]) { clearTimeout(timers[t.id]); timers[t.id] = setTimeout(() => gravarEnc(e.id, { [campos[t.id]]: t.value }), 900); return true; }
+      if (t.id === "enc-email") { clearTimeout(timers[t.id]); timers[t.id] = setTimeout(() => gravarEnc(e.id, { envio: { ...(G.encomendas[e.id].envio || {}), email: t.value.trim() } }), 900); return true; }
       if (t.dataset.item && t.dataset.campo && t.tagName !== "SELECT") {
         clearTimeout(timers[t.id]);
         timers[t.id] = setTimeout(() => { const atual = G.encomendas[e.id]; gravarEnc(e.id, { itens: atual.itens.map((i) => {
@@ -812,6 +979,11 @@ export function criarLogistica(ctx) {
   function mudar(e) {
     const t = e.target;
     if (t.id === "enc-minhas") { G.minhas = t.checked; render(); return true; }
+    if (G.nova && S.aberto?.tipo === "enc-nova" && ["ne-tipo", "ne-tipocli", "ne-esc", "ne-entrega"].includes(t.id)) {
+      guardarNova(); const n = G.nova;
+      if (t.id === "ne-tipocli" && !ESC_TIPO[n.tipo_cli].includes(n.escalao)) n.escalao = ESC_TIPO[n.tipo_cli][0];
+      aplicarPrecos(n); renderPainel(true); document.getElementById(t.id)?.focus(); return true;
+    }
     if (S.aberto?.tipo === "encomenda") {
       const enc = G.encomendas[S.aberto.id]; if (!enc) return false;
       const m = { "enc-tipo": "tipo", "enc-prio": "prioridade", "enc-data": "data_prevista", "enc-resp": "responsavel_id" };

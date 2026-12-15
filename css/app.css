@@ -2735,3 +2735,40 @@ body.protegida img{-webkit-user-drag:none}
 .ev-teste .sel{height:38px}
 .cab .acts{flex-wrap:wrap}
 @media (max-width:640px){.ev-res-g{grid-template-columns:1fr}.ev-res-qr{display:flex;justify-content:center}}
+/* nova encomenda com preços, ofertas e entrega (v1.56) */
+.ne-bloco{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+.ne-bloco legend{padding:0 6px;margin-left:-6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ne-bloco>.btn{align-self:flex-start}
+.ne-bloco{container-type:inline-size}
+.ne-l{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr) 32px;grid-template-areas:"d d d x" "q p t ." ". n n .";gap:6px 8px;align-items:center}
+.ne-l+.ne-l{padding-top:10px;border-top:1px solid var(--line)}
+.ne-l.sem-preco{grid-template-columns:64px minmax(0,1fr) 32px;grid-template-areas:"q d x"}
+.ne-l.sem-preco+.ne-l.sem-preco{padding-top:0;border-top:0}
+.ne-cab{display:none!important}
+@container (min-width:640px){
+  .ne-l{grid-template-columns:64px minmax(0,1fr) 112px 96px 32px;grid-template-areas:"q d p t x" ". . n n ."}
+  .ne-l+.ne-l{padding-top:0;border-top:0}
+  .ne-cab{display:grid!important}
+}
+.ne-l .q{grid-area:q} .ne-l .d{grid-area:d} .ne-l .p{grid-area:p} .ne-l .t{grid-area:t;text-align:right;font-variant-numeric:tabular-nums} .ne-l>.ib{grid-area:x}
+.ne-l .ne-tab{grid-area:n;text-align:right;font-size:12px;color:var(--faint)}
+.ne-l .inp{width:100%;min-width:0;height:40px;border:1px solid var(--line-strong);border-radius:8px;padding:0 12px;background:var(--surface);color:var(--ink);outline:none;font:inherit}
+.ne-l .inp:focus{border-color:var(--b)}
+.ne-l .qtd{width:64px;padding:0 8px;text-align:right;font-family:var(--f-mono)}
+.ne-cab{font-size:12px;font-weight:600;color:var(--faint);margin-bottom:-4px}
+.ne-cab .p,.ne-cab .t{text-align:right}
+.ne-preco{position:relative;display:block}
+.ne-preco .inp{text-align:right;padding-right:26px;font-family:var(--f-mono)}
+.ne-preco i{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--faint);font-size:13px;pointer-events:none}
+.ne-oferta-tag{display:inline-block;justify-self:end;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ok);background:var(--ok-bg);border-radius:4px;padding:2px 7px;white-space:nowrap}
+.cl-item .ne-oferta-tag{flex:none}
+.ne-ofertas{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px dashed var(--line-strong)}
+.ne-ofertas>.btn{align-self:flex-start}
+.ne-ofertas .muted{margin:0;font-size:13px}
+.ne-resumo{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.ne-aviso{margin:0;font-size:13px;color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:8px 12px}
+.ne-nota{margin:0;font-size:12px}
+.crm-tabela.ne-venda{min-width:0;font-size:13.5px}
+.crm-tabela.ne-venda th,.crm-tabela.ne-venda td{padding-left:6px;padding-right:6px}
+.crm-tabela.ne-venda .ne-oferta-tag{margin-left:4px}
+@media (max-width:600px){.ne-bloco{padding:10px 12px 12px}}

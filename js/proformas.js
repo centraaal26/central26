@@ -23,7 +23,7 @@ export function totais(p) {
   // desconto de parceria (embaixador ou influencer): não acumula com os escalões, só conta no preço Base
   const ativa = p.parceria !== undefined ? !!p.parceria && p.escalao === "base" : !!p.embaixador;
   const emb = ativa ? +p.desc_embaixador || 0 : 0, desc = +p.desconto || 0;
-  const aposEmb = sub * (1 - emb / 100), base = r2(aposEmb * (1 - desc / 100)), iva = r2(base * (+p.iva || 0) / 100);
+  const aposEmb = r2(sub * (1 - emb / 100)), base = r2(aposEmb * (1 - desc / 100)), iva = r2(base * (+p.iva || 0) / 100);
   return { sub, descEmb: r2(sub - aposEmb), descExtra: r2(aposEmb - base), base, iva, total: r2(base + iva), unidades: (p.itens || []).reduce((s, i) => s + (+i.qtd || 0), 0) };
 }
 
@@ -50,8 +50,11 @@ export function criarProformas(ctx) {
   const COLS = () => [["base", "Base"], ["pro6", curtoEsc("pro6")], ["pro12", curtoEsc("pro12")], ["pvd30", "PVD30"], ["pvd40", "PVD40"], ["pvd50", "PVD50"], ["prvp", "PRVP"]];
 
   /* ---------- dados ---------- */
-  async function carregar() {
-    if (P.estado === "a-carregar") return;
+  function carregar() {
+    if (P.estado === "a-carregar") return P.prom;
+    return (P.prom = carregarJa());
+  }
+  async function carregarJa() {
     P.estado = "a-carregar";
     try {
       const d = await api.com.carregar();
@@ -593,5 +596,13 @@ export function criarProformas(ctx) {
 
   function reiniciar() { if (desligar) { desligar(); desligar = null; } Object.values(timers).forEach(clearTimeout); Object.assign(P, { estado: "por-carregar", precos: {}, config: null, proformas: {}, sub: "lista", filtro: "abertas", q: "", colar: null }); }
   const porFaturar = () => (P.estado === "pronto" && podeFaturar() ? lista().filter((p) => p.estado === "aceite").length : 0);
-  return { vista, painel, blocoCliente, clique, mudar, escrever, submeter, reiniciar, carregar, podeVer, porFaturar, estado: () => P.estado, config: () => P.config };
+  // Para a Nova encomenda (Logística): os mesmos preços, escalões e totais da proforma
+  const venda = {
+    garantir, carregar: () => (P.estado === "pronto" ? Promise.resolve() : carregar()), pronto: () => P.estado === "pronto", catalogo, precoDe, nomeEsc, curtoEsc, pctPar, cfg,
+    codigoDe(desc) { const n = normalizar(desc || ""); if (!n) return null; const x = catalogo().find((c) => normalizar(c.desc) === n || normalizar(c.cod) === n); return x ? x.cod : null; },
+    totais: (p) => totais({ desconto: 0, ...p }),
+    htmlTotais(p) { const q = { estado: "rascunho", desconto: 0, ...p }; return htmlTotais(q, totais(q)); },
+  };
+
+  return { venda, vista, painel, blocoCliente, clique, mudar, escrever, submeter, reiniciar, carregar, podeVer, porFaturar, estado: () => P.estado, config: () => P.config };
 }

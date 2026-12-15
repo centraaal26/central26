@@ -211,9 +211,10 @@ export function textoEmail(p: Pedido, o: { nome?: string; link: string; tipo?: T
 // RESEND_BILHETES_KEY liga só os bilhetes; RESEND_API_KEY liga também os avisos da equipa por email (função enviar-push)
 export const chaveEmail = () => (Deno.env.get("RESEND_BILHETES_KEY") || Deno.env.get("RESEND_API_KEY") || "").trim();
 
-// endereço da página dos bilhetes: BILHETES_PAGINA (ex.: https://bilhetes.twentysix.pt/) ou a página da Central
+// endereço da página dos bilhetes: twentysix.pt/bilhetes (carregada na Hostinger a 15/12/2026);
+// o segredo BILHETES_PAGINA pode mudá-lo, e «central» volta a usar a página da própria Central
 export function paginaBilhetes(base: string) {
-  const p = (Deno.env.get("BILHETES_PAGINA") || "").trim();
+  const p = (Deno.env.get("BILHETES_PAGINA") || "https://twentysix.pt/bilhetes/").trim();
   return /^https:\/\/[^\s#?]+$/.test(p) ? p : base + "bilhete.html";
 }
 

@@ -184,7 +184,7 @@ async function enviarBilhetes(cfg: Obj, eventoId: string, pedidos: string[] | nu
     if (!x.bilhetes) continue;
     // cada email leva PDF e QR feitos aqui: no máximo 3 por chamada, para não passar o limite de processador da função
     // (os restantes seguem no tique seguinte, de 10 em 10 minutos)
-    if (n + falhas.length >= 3) break;
+    if (n >= 3) break;
     try {
       const { data: d, error: e1 } = await admin.rpc("ev_bilhete_publico", { p_token: x.token });
       if (e1 || !d) throw new Error("não foi possível ler os bilhetes");

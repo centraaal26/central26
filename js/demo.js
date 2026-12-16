@@ -14,12 +14,12 @@ const DEPS = [
 ].map(([id, nome, ordem]) => ({ id, nome, ordem }));
 
 const PESSOAS = [
-  ["p-marcos", "Marcos Maia", "CEO", "direcao", "ceo"],
-  ["p-samuel", "Samuel Maia", "Diretor Administrativo e Operacional", "administrativo", "admin"],
-  ["p-bruno", "Bruno Santos", "Departamento Operacional", "operacional", "chefe"],
-  ["p-goncalo", "Gonçalo Monteiro", "Departamento de Marketing", "marketing", "chefe"],
-  ["p-wembley", "Wembley Costa", "Departamento Comercial", "comercial", "chefe"],
-  ["p-rui", "Rui Neves", "Departamento de Logística", "logistica", "chefe"],
+  ["p-marcos", "Ana Ribeiro", "CEO", "direcao", "ceo"],
+  ["p-samuel", "Paulo Mendes", "Diretor Administrativo e Operacional", "administrativo", "admin"],
+  ["p-bruno", "Hugo Teixeira", "Departamento Operacional", "operacional", "chefe"],
+  ["p-goncalo", "Sara Lopes", "Departamento de Marketing", "marketing", "chefe"],
+  ["p-wembley", "Tiago Ferreira", "Departamento Comercial", "comercial", "chefe"],
+  ["p-rui", "Nuno Pires", "Departamento de Logística", "logistica", "chefe"],
   ["p-isaac", "Isaac Maia", "Departamento Tecnológico", "tecnologico", "admin"],
   ["p-loja", "Responsável de Loja (exemplo)", "Responsável da loja", "operacional", "colaborador"],
   ["p-mkt", "Colaborador de Marketing (exemplo)", "Conteúdos e redes sociais", "marketing", "colaborador"],
@@ -210,7 +210,7 @@ export function criarDemo() {
       ];
       let k = 0;
       return {
-        async preparar() { await espera(600); return { ok: true, preparacao: { objetivo: "Conseguir a reposição de pomadas antes do Natal.", abertura: "Olá, fala o Rui da TwentySix. Tem dois minutos? Liguei porque já passaram umas semanas desde a última encomenda.", perguntas: ["Que produtos estão a sair mais na montra?", "Os clientes têm perguntado por alguma coisa que não tenham?", "Como está o stock de Clay e Mist?"], atencao: "Exemplo: no modo de demonstração as respostas são fixas." } }; },
+        async preparar() { await espera(600); return { ok: true, preparacao: { objetivo: "Conseguir a reposição de pomadas antes do Natal.", abertura: "Olá, fala o Tiago da TwentySix. Tem dois minutos? Liguei porque já passaram umas semanas desde a última encomenda.", perguntas: ["Que produtos estão a sair mais na montra?", "Os clientes têm perguntado por alguma coisa que não tenham?", "Como está o stock de Clay e Mist?"], atencao: "Exemplo: no modo de demonstração as respostas são fixas." } }; },
         async sugerir() { await espera(500); return { ok: true, sugestao: SUG[k++ % SUG.length] }; },
         async resumir(c, texto, notas) { await espera(800); return { ok: true, resumo: { resumo: "Exemplo de resumo: o cliente tem pouco stock de Clay e achou o preço alto. Ficou interessado no patamar PRO com 12 unidades.", interesse: "alto", resultado: "proposta", produtos: ["Clay", "Mist", "Spark"], objecoes: ["Preço"], correu_bem: ["Abriu pela montra do cliente", "Mostrou a margem"], faltou: ["Perguntar pelo Dust"], proximo_passo: "Enviar proforma com 12 unidades no patamar PRO", data_proximo: ymd(new Date(Date.now() + 2 * 864e5)) } }; },
         async listar(cliente) { return structuredClone(w.filter((x) => x.cliente_id === cliente)); },
@@ -1463,7 +1463,7 @@ export function criarDemo() {
             L("Barbearia Exemplo Sul", "Coimbra", "Coimbra", { instagram: "https://www.instagram.com/exemplo.sul", canal_recomendado: "Instagram DM", zona_codigo: "Z12", prioridade: "média", estado_prospecao: "Bom lead digital", score: 70 }),
             L("Exemplo Barber Club", "Viseu", "Viseu", { telefone: "+351 910 000 005", zona_codigo: "Z15", estado_prospecao: "A validar", prioridade: "baixa", score: 45 }),
           ];
-          d = { cfg: { id: 1, ativo: true, por_semana: 25, dia_semana: 1, hora: 8, aprovadores: ["p-marcos", "p-wembley", "p-samuel"], comercial_id: "p-wembley", assinatura: "Wembley Costa · TwentySix", email_resposta: "",
+          d = { cfg: { id: 1, ativo: true, por_semana: 25, dia_semana: 1, hora: 8, aprovadores: ["p-marcos", "p-wembley", "p-samuel"], comercial_id: "p-wembley", assinatura: "Tiago Ferreira · TwentySix", email_resposta: "",
             oferta: "Linha profissional TwentySix e formações da 26 Academy. A primeira abordagem serve para marcar uma visita do comercial com amostras.",
             perguntas_internas: ["Levamos amostras nesta visita? De que produtos?", "Em que dia propomos a visita (dentro da rota da zona)?", "Apresentamos também a 26 Academy?", "Há alguma condição para a primeira encomenda?"],
             perguntas_barbearia: ["Quantas cadeiras e barbeiros têm?", "Que marcas usam hoje, e onde compram?", "Vendem produtos aos clientes?", "Quem decide as compras, e qual o melhor dia para uma visita?", "Têm interesse em formação para a equipa?"],
@@ -1509,7 +1509,7 @@ export function criarDemo() {
       const nova = (c) => ({ id: "pr-" + uid(), cliente_id: c.id, semana: semana(), canal: canal(c), destino: canais(c)[canal(c)] || "", assunto: "", mensagem: "", mensagens: {}, resumo: "", fontes: [], perguntas: [], perguntas_visita: [],
         estado: "a_gerar", tipo: "inicial", anterior_id: null, respondeu_em: null, respondeu_por: null, resposta: "", tentativas: 0, erro: "", motivo: "", modelo: "", gerada_em: null, aprovada_por: null, aprovada_em: null, enviada_por: null, enviada_em: null, envio_detalhe: "", criado_em: agora(), atualizado_em: agora() });
       function gerar(p, respostas = []) {
-        const c = (d?.leads || []).find((x) => x.id === p.cliente_id) || {}, cfg = d?.cfg || { guioes: GUIOES, perguntas_internas: [], perguntas_barbearia: [], assinatura: "Wembley Costa · TwentySix" };
+        const c = (d?.leads || []).find((x) => x.id === p.cliente_id) || {}, cfg = d?.cfg || { guioes: GUIOES, perguntas_internas: [], perguntas_barbearia: [], assinatura: "Tiago Ferreira · TwentySix" };
         const g = (t) => ((cfg.guioes || []).find((x) => new RegExp(t, "i").test(x.tipo))?.texto || "").replace(/\{Nome\}/g, c.nome || "");
         const extra = respostas.filter((r) => r.resposta).map((r) => r.resposta).join(". ");
         const assin = "\n\n" + (cfg.assinatura || "Equipa TwentySix");
@@ -1517,7 +1517,7 @@ export function criarDemo() {
         if (k.whatsapp) ms.whatsapp = g("whatsapp") + (extra ? " " + extra + "." : "") + assin;
         if (k.instagram) ms.instagram = g("instagram") + assin;
         if (k.email) { const t = g("email"); const m = t.match(/^Assunto:\s*(.+)\n+/); ms.email = { assunto: m ? m[1] : "TwentySix | apresentação", corpo: (m ? t.slice(m[0].length) : t) + assin + "\n\nSe preferir não receber mais mensagens nossas, basta responder a dizer e não voltamos a contactar." }; }
-        if (k.telefone) ms.telefone = "Apresentar: TwentySix, marca portuguesa de produtos para barbearias.\nMotivo: mostrar a linha e deixar amostras.\nPerguntar: que marcas usam hoje?\nPropor: visita do Wembley esta semana.\nAgradecer.";
+        if (k.telefone) ms.telefone = "Apresentar: TwentySix, marca portuguesa de produtos para barbearias.\nMotivo: mostrar a linha e deixar amostras.\nPerguntar: que marcas usam hoje?\nPropor: visita do Tiago esta semana.\nAgradecer.";
         const can = p.canal && ms[p.canal] ? p.canal : Object.keys(ms)[0] || p.canal;
         return { ...p, estado: "pendente", erro: "", canal: can, destino: k[can] || "", mensagens: ms, assunto: can === "email" ? ms.email.assunto : "", mensagem: can === "email" ? ms.email?.corpo || "" : ms[can] || "",
           resumo: "Exemplo do modo de demonstração: " + (c.tipo_negocio || "barbearia") + " em " + (c.concelho || "—") + ", " + (c.estado_prospecao || "") + ". Na app real, o agente lê o site da barbearia e escreve a proposta com IA.",

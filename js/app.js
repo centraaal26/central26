@@ -7,6 +7,7 @@ import {
 } from "./dados.js";
 import { MODELOS } from "./modelos.js";
 import { criarCrm, podeCrm } from "./crm.js";
+import { criarMeusClientes } from "./meusclientes.js";
 import { criarProformas } from "./proformas.js";
 import { criarLojas } from "./lojas.js";
 import { criarEquipaLote } from "./equipa-lote.js";
@@ -261,7 +262,7 @@ async function arrancar() {
 
 function limparDados() {
   if (desligar) { desligar(); desligar = null; }
-  CRM.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null;
+  CRM.reiniciar(); MC.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null;
   Object.assign(S, { user: null, eu: null, perfis: {}, deps: {}, tarefas: {}, notifs: [], atividade: [], config: {}, aberto: null, carregou: false });
 }
 
@@ -434,6 +435,7 @@ function lerRota(desenhar = true) {
     if (["inicio", "minhas", "equipa", "atividade", "notificacoes", "definicoes", "reciclagem", "propostas"].includes(r)) rota = r;
     else if (r === "comercial") { rota = "comercial"; param = ["funil", "mapa", "analise", "importar", "clientes", "proformas", "abordar", "loja", "credito"].includes(p) ? p : null; }
     else if (r === "cliente" && p) { rota = "cliente"; param = p; }
+    else if (r === "meusclientes") { rota = "meusclientes"; param = null; }
     else if (r === "chat") { rota = "chat"; param = p || null; }
     else if (r === "assistente") { rota = "assistente"; param = p || null; }
     else if (r === "agenda") { rota = "agenda"; param = p || null; }
@@ -711,6 +713,7 @@ function vistaApp() {
     if (podeOperacional(S.eu)) { const n = OP.contagem(); side += '<a href="#operacional"' + (["operacional", "fornecedor", "pedido"].includes(S.rota) ? ' aria-current="page"' : "") + ">" + I.caixa + '<span class="nm">Fornecedores</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (AUD.visivel()) { const n = AUD.contagem(); side += '<a href="#auditoria"' + atual("auditoria") + ">" + I.escudo + '<span class="nm">Auditoria dos sites</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (podeEncomendas(S.eu)) { const n = LOG.contagem(); side += '<a href="#logistica"' + (S.rota === "logistica" || S.rota === "encomenda" ? ' aria-current="page"' : "") + ">" + I.camiao + '<span class="nm">Logística</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
+    if (MC.visivel()) { const n = MC.contagem(); side += '<a href="#meusclientes"' + (["meusclientes", "cliente"].includes(S.rota) ? ' aria-current="page"' : "") + ">" + I.pessoa + '<span class="nm">Os meus clientes</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (PROP.visivel()) { const n = PROP.contagem(); side += '<a href="#propostas"' + atual("propostas") + ">" + I.ia + '<span class="nm">Propostas de tarefas</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     side += '<div class="nav-rot">Marcas</div>';
     MARCAS.forEach((m) => {
@@ -750,6 +753,7 @@ function vistaApp() {
   else if (S.rota === "definicoes") corpo = vistaDefinicoes();
   else if (S.rota === "reciclagem") corpo = FIA.vistaReciclagem();
   else if ((S.rota === "comercial" || S.rota === "cliente") && podeCrm(S.eu)) corpo = CRM.vista();
+  else if ((S.rota === "meusclientes" || S.rota === "cliente") && MC.usa()) corpo = MC.vista();
   else if (S.rota === "chat") corpo = CHAT.vista();
   else if (S.rota === "assistente") corpo = IA.vista(S.param);
   else if (S.rota === "agenda") corpo = AGENDA.vista();
@@ -964,6 +968,7 @@ function blocosInicio() {
   h += PRZ.blocoInicio(); // seguros e viaturas: só aparece perto das datas
   h += PRS.blocoInicio(); // prospeção: propostas por aprovar (só para quem aprova)
   h += PROP.blocoInicio(); // tarefas propostas pelo assistente, por aprovar (só o responsável direto)
+  h += MC.blocoInicio(); // clientes de que a pessoa é responsável, sem ser do Comercial (pedidos da Grooms)
   return h;
 }
 function resumoDirecao() {
@@ -1256,7 +1261,7 @@ function vistaDefinicoes() {
   const p = estadoPush();
   let h = '<div class="cab"><div><div class="eyebrow neutro">' + esc(S.eu.email) + "</div><h1>Mais</h1></div></div>";
   h += '<nav class="atalhos" aria-label="Secções">' + (eRestrito(S.eu) ? [["#notificacoes", I.sino, "Notificações"], ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : []), ...(EVT.visivel() ? [["#eventos", I.bilhete, "Eventos"]] : [])] : [["#agenda", I.cal, "Agenda"], ["#notificacoes", I.sino, "Notificações"], ["#atividade", I.grafico, "Quem fez o quê"], ["#equipa", I.equipa, "Equipa"], ...(podeCrm(S.eu) ? [["#comercial", I.loja, "Comercial"], ["#prospecao", I.alvo, "Prospeção"]] : []),
-    ...(podeEncomendas(S.eu) ? [["#logistica", I.camiao, "Logística"]] : []), ...(podeOperacional(S.eu) ? [["#operacional", I.caixa, "Fornecedores"]] : []), ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : []), ...(podeStocks(S.eu) ? [["#stocks", I.stock, "Stocks TwentySix"]] : []), ...(EVT.visivel() ? [["#eventos", I.bilhete, "Eventos"]] : []), ...(podePrazos(S.eu) ? [["#prazos", I.carro, "Seguros e viaturas"]] : []), ...(podeAcademy(S.eu) ? [["#academy", I.capelo, "26 Academy"]] : []), ...(eGestor(S.eu) ? [["#relatorio", I.grafico, "Relatório mensal"], ["#avaliacao", I.euro, "Avaliação das empresas"], ["#arquivo", I.lista, "Arquivo da contabilidade"]] : []), ["#assistente", I.ia, "Assistente"],
+    ...(podeEncomendas(S.eu) ? [["#logistica", I.camiao, "Logística"]] : []), ...(podeOperacional(S.eu) ? [["#operacional", I.caixa, "Fornecedores"]] : []), ...(MC.visivel() ? [["#meusclientes", I.pessoa, "Os meus clientes"]] : []), ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : []), ...(podeStocks(S.eu) ? [["#stocks", I.stock, "Stocks TwentySix"]] : []), ...(EVT.visivel() ? [["#eventos", I.bilhete, "Eventos"]] : []), ...(podePrazos(S.eu) ? [["#prazos", I.carro, "Seguros e viaturas"]] : []), ...(podeAcademy(S.eu) ? [["#academy", I.capelo, "26 Academy"]] : []), ...(eGestor(S.eu) ? [["#relatorio", I.grafico, "Relatório mensal"], ["#avaliacao", I.euro, "Avaliação das empresas"], ["#arquivo", I.lista, "Arquivo da contabilidade"]] : []), ["#assistente", I.ia, "Assistente"],
     ...(AUD.visivel() ? [["#auditoria", I.escudo, "Auditoria dos sites"]] : []), ...(podeFinanceiro(S.eu) ? [["#financeiro", I.euro, "Financeiro"]] : []), ["#reciclagem", I.lixo, "Reciclagem"], ...(PROP.visivel() ? [["#propostas", I.ia, "Propostas de tarefas"]] : []), ...(BAR.visivelNumeros() ? [["#numeros", I.grafico, "Os meus números"]] : [])])
     .map(([href, ic, r]) => '<a href="' + href + '">' + ic + "<span>" + r + "</span>" + I.seta + "</a>").join("") + "</nav>";
   if (!S.prefs && api.preferencias) { S.prefs = { aCarregar: true }; api.preferencias.ler(S.eu.id).then((x) => { S.prefs = x; render(); }).catch(() => { S.prefs = { falta: true }; render(); }); }
@@ -1385,6 +1390,7 @@ function painelHTML() {
   if (a.tipo === "empregado") return painelEmpregado(a);
   if (a.tipo === "dep") return painelDep();
   if (a.tipo === "modelos") return painelModelos();
+  if (a.tipo === "cliente" && MC.usa()) return MC.painel(a);
   if (a.tipo === "cliente" || a.tipo === "crm-novo") return CRM.painel(a);
   if (a.tipo === "proforma" || a.tipo === "pf-escolher") return PF.painel(a);
   if (a.tipo === "loj-novo" || a.tipo === "loj-pedido") return LOJ.painel(a);
@@ -1497,7 +1503,7 @@ function focarPainel() {
 function fechar() {
   S.aberto = null; S.confirmar = false; renderPainel(true);
   if (S.rota === "tarefa") history.replaceState(null, "", "#inicio"), lerRota();
-  if (S.rota === "cliente") history.replaceState(null, "", "#comercial"), lerRota();
+  if (S.rota === "cliente") history.replaceState(null, "", MC.usa() ? "#meusclientes" : "#comercial"), lerRota();
   if (S.rota === "agenda" && S.param) history.replaceState(null, "", "#agenda"), lerRota();
   if (S.rota === "encomenda") history.replaceState(null, "", "#logistica"), lerRota();
   if (S.rota === "auditoria" && /^[A-Z]{2,4}-/.test(S.param || "")) history.replaceState(null, "", "#auditoria"), lerRota();
@@ -1659,14 +1665,14 @@ document.addEventListener("click", async (e) => {
     case "foto-remover": { const antiga = S.eu.foto_path; await guardarAparencia("", S.eu.cor || ""); if (antiga) api.perfis.apagarFoto(antiga); break; }
     case "push-teste": try { const r = await api.push.teste(); toast(r.enviados ? "Notificação enviada" : "Nenhum aparelho registado. Toca em «Ativar neste aparelho»."); } catch (err) { falha(err); } break;
     case "sincronizar": api.sincronizar?.(); break;
-    default: FIA.clique(acao, el, e) || MDIA.clique(acao, el) || REG.clique(acao, el) || EVT.clique(acao, el) || ARQ.clique(acao, el) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
+    default: FIA.clique(acao, el, e) || MC.clique(acao, el) || MDIA.clique(acao, el) || REG.clique(acao, el) || EVT.clique(acao, el) || ARQ.clique(acao, el) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
   }
 });
 
 document.addEventListener("submit", async (e) => {
   const f = e.target;
   e.preventDefault();
-  if ((await FIA.submeter(f)) || (await EVT.submeter(f)) || (await AV.submeter(f)) || (await PF.submeter(f)) || (await LOJ.submeter(f)) || (await CRM.submeter(f)) || (await CHAT.submeter(f)) || (await AGENDA.submeter(f)) || (await LOG.submeter(f)) || (await AUD.submeter(f)) || (await OP.submeter(f)) || (await MK.submeter(f)) || (await STK.submeter(f)) || (await PRZ.submeter(f)) || (await ACA.submeter(f)) || (await IA.submeter(f))) return;
+  if ((await FIA.submeter(f)) || (await MC.submeter(f)) || (await EVT.submeter(f)) || (await AV.submeter(f)) || (await PF.submeter(f)) || (await LOJ.submeter(f)) || (await CRM.submeter(f)) || (await CHAT.submeter(f)) || (await AGENDA.submeter(f)) || (await LOG.submeter(f)) || (await AUD.submeter(f)) || (await OP.submeter(f)) || (await MK.submeter(f)) || (await STK.submeter(f)) || (await PRZ.submeter(f)) || (await ACA.submeter(f)) || (await IA.submeter(f))) return;
   if (f.id === "form-entrar") {
     const email = $("#e-email").value, pass = $("#e-pass").value;
     if (!email || !pass) { S.erroEntrada = "Indica o email e a palavra-passe."; render(); return; }
@@ -1794,7 +1800,7 @@ document.addEventListener("keydown", async (e) => {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if (t.id === "m-codigo") { const v = t.value.replace(/\D/g, "").slice(0, 6); if (v !== t.value) t.value = v; if (v.length === 6 && !S.aEntrar) t.form?.requestSubmit(); return; }
-  if (FIA.escrever(e) || MDIA.escrever(e) || REG.escrever(e) || EVT.escrever(e) || CR.escrever(e) || AV.escrever(e) || CH.escrever(e) || MCK.escrever(e) || LOJW.escrever(e) || BAR.escrever(e) || PF.escrever(e) || LOJ.escrever(e) || CRM.escrever(e) || CHAT.escrever(e) || LOG.escrever(e) || AUD.escrever(e) || OP.escrever(e) || FIN.escrever(e) || MK.escrever(e) || STK.escrever(e) || PRZ.escrever(e) || ACA.escrever(e) || PRS.escrever(e) || IA.escrever(e)) return;
+  if (FIA.escrever(e) || MC.escrever(e) || MDIA.escrever(e) || REG.escrever(e) || EVT.escrever(e) || CR.escrever(e) || AV.escrever(e) || CH.escrever(e) || MCK.escrever(e) || LOJW.escrever(e) || BAR.escrever(e) || PF.escrever(e) || LOJ.escrever(e) || CRM.escrever(e) || CHAT.escrever(e) || LOG.escrever(e) || AUD.escrever(e) || OP.escrever(e) || FIN.escrever(e) || MK.escrever(e) || STK.escrever(e) || PRZ.escrever(e) || ACA.escrever(e) || PRS.escrever(e) || IA.escrever(e)) return;
   if (t.id === "rapida") { S.rascunho = t.value; return; }
   if (t.id === "pesquisa") { S.q = t.value; render(); return; }
   if (!S.aberto || S.aberto.tipo !== "tarefa") return;
@@ -1809,7 +1815,7 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("change", (e) => {
   const t = e.target;
-  if (FIA.mudar(e) || MDIA.mudar(e) || REG.mudar(e) || EVT.mudar(e) || ARQ.mudar(e) || CR.mudar(e) || CH.mudar(e) || LOJW.mudar(e) || BAR.mudar(e) || PF.mudar(e) || LOJ.mudar(e) || ESTAT.mudar(e) || LOTE.mudar(e) || CRM.mudar(e) || AGENDA.mudar(e) || LOG.mudar(e) || AUD.mudar(e) || OP.mudar(e) || FIN.mudar(e) || MK.mudar(e) || STK.mudar(e) || PRZ.mudar(e) || ACA.mudar(e) || REL.mudar(e) || PRS.mudar(e)) return;
+  if (FIA.mudar(e) || MC.mudar(e) || MDIA.mudar(e) || REG.mudar(e) || EVT.mudar(e) || ARQ.mudar(e) || CR.mudar(e) || CH.mudar(e) || LOJW.mudar(e) || BAR.mudar(e) || PF.mudar(e) || LOJ.mudar(e) || ESTAT.mudar(e) || LOTE.mudar(e) || CRM.mudar(e) || AGENDA.mudar(e) || LOG.mudar(e) || AUD.mudar(e) || OP.mudar(e) || FIN.mudar(e) || MK.mudar(e) || STK.mudar(e) || PRZ.mudar(e) || ACA.mudar(e) || REL.mudar(e) || PRS.mudar(e)) return;
   if (t.id === "pf-foto" && t.files?.[0]) { mudarFoto(t.files[0]); t.value = ""; return; }
   if (t.dataset.pref && S.prefs && !S.prefs.falta) {
     const campo = t.dataset.pref, v = t.checked; S.prefs = { ...S.prefs, [campo]: v };
@@ -1883,6 +1889,7 @@ const LOJ = criarLojas({ S, api, esc, I, toast, falha, render, renderPainel, abr
 const PF = criarProformas({ S, api, esc, I, toast, falha, render, renderPainel, abrir, nomeDe, ativos, podeCrm, carregarCrm: () => CRM.carregar(), aoFaturar: () => { if (LOG.estado() !== "por-carregar") LOG.carregar(); } });
 const MCK = criarMackay({ S, api, esc, I, toast, falha, render, renderPainel, abrir, recarregarCrm: () => CRM.carregar() });
 const LOJW = criarLojaOnline({ S, api, esc, I, toast, falha, render });
+const MC = criarMeusClientes({ S, api, esc, I, toast, falha, agendarRender, renderPainel, abrir, nomeDe, podeCrm });
 const CRM = criarCrm({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, nomeDe, ativos, av, criarTarefa, $, abordar: MCK, chamadas: CH, loja: LOJW, credito: CR, vistaProformas: () => PF.vista(), extraCliente: (c) => PF.blocoCliente(c) + (podeAcademy(S.eu) ? ACA.blocoCliente(c) : "") });
 const CHAT = criarChat({ S, api, esc, I, toast, falha, render, agendarRender, nomeDe, ativos, av, $, novaTarefa: (d) => abrir({ tipo: "nova", marca: "grupo", freq: "unica", ...d }) });
 const AGENDA = criarAgenda({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, abrirTarefa, $ });

@@ -567,7 +567,7 @@ export function criarDemo() {
       throw new Error("Ação desconhecida.");
     },
     crm: (() => {
-      const K = "central26-demo-crm-v1";
+      const K = "central26-demo-crm-v2";
       let c = null;
       const ler = () => { if (c) return c; try { c = JSON.parse(localStorage.getItem(K) || "null"); } catch { c = null; } if (!c) { c = semear(); guardar(); } return c; };
       const guardar = () => { try { localStorage.setItem(K, JSON.stringify(c)); } catch { /* sem espaço: fica só em memória */ } };
@@ -593,6 +593,11 @@ export function criarDemo() {
           d.clientes.push(novoCliente({ chave_lead: "exemplo-" + i, nome: "Lead Exemplo " + (i + 1) + " · " + loc, origem: "base_leads", concelho: loc, distrito: dist, etapa: ETAPAS[i % ETAPAS.length],
             score: [40, 60, 80, 100][i % 4], responsavel_id: i % 2 ? "p-wembley" : null, notas: "Lead de exemplo" }));
         }
+        // pedidos de orçamento do site da Grooms: ficam com o responsável do Operacional (Os meus clientes)
+        [["Noivo Exemplo 1", "12/06/2027", "Opção Ouro", "lead", 1], ["Noivo Exemplo 2", "04/09/2027", "Ainda não sabe", "lead", 3], ["Noivo Exemplo 3", "21/05/2027", "Opção Diamante", "contactado", 6]].forEach(([nome, data, opcao, etapa, dias]) =>
+          d.clientes.push(novoCliente({ nome, tipo: "lead", etapa, origem: "site", marca: "grooms", fonte: "site-grooms", telefone: "912000000", whatsapp: "912000000", email: "noivo@exemplo.pt", responsavel_id: "p-bruno",
+            criado_em: new Date(Date.now() - dias * 864e5).toISOString(),
+            notas: "Pedido de orçamento pelo site da Grooms.\nData do casamento: " + data + "\nOpção: " + opcao + "\nMensagem: Exemplo de mensagem do noivo.\nContacto: noivo@exemplo.pt\nLíngua do site: português" })));
         // 14 meses de vendas até hoje, com alguns clientes a deixarem de comprar e umas notas de crédito
         const hoje = new Date(); let doc = 1;
         for (let m = 13; m >= 0; m--) {
@@ -664,6 +669,12 @@ export function criarDemo() {
       };
       return {
         abordagens, mackay,
+        meus: {
+          async carregar(id) {
+            const d = ler(), cl = d.clientes.filter((c) => c.responsavel_id === id), ids = new Set(cl.map((c) => c.id));
+            return structuredClone({ clientes: cl, contactos: d.contactos.filter((x) => ids.has(x.cliente_id)) });
+          },
+        },
         async carregar() { const d = ler(); return structuredClone({ clientes: d.clientes, produtos: d.produtos, vendas: d.vendas, contactos: d.contactos, importacoes: d.importacoes, custos: d.custos || [] }); },
         async custo(codigo, valor) {
           const d = ler(); if (!eGestor(eu())) throw new Error("Só a direção muda o custo dos produtos.");

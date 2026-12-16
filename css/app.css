@@ -2772,3 +2772,22 @@ body.protegida img{-webkit-user-drag:none}
 .crm-tabela.ne-venda th,.crm-tabela.ne-venda td{padding-left:6px;padding-right:6px}
 .crm-tabela.ne-venda .ne-oferta-tag{margin-left:4px}
 @media (max-width:600px){.ne-bloco{padding:10px 12px 12px}}
+/* os meus clientes (v1.57, script 61) */
+.mc-etapa{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:5px;white-space:nowrap;background:var(--chip, color-mix(in srgb,var(--ink) 8%,transparent));color:var(--ink)}
+.mc-etapa[data-e="lead"]{background:var(--warn-bg);color:var(--warn)}
+.mc-etapa[data-e="contactado"],.mc-etapa[data-e="proposta"]{background:color-mix(in srgb,var(--b) 14%,transparent);color:var(--ink)}
+.mc-etapa[data-e="cliente"]{background:var(--ok-bg);color:var(--ok)}
+.mc-etapa[data-e="perdido"]{background:var(--danger-bg);color:var(--danger)}
+.mc-sub{font-size:15px;margin:28px 0 10px;color:var(--muted);font-weight:600}
+.mc-sub .n{font-weight:400}
+.mc-inicio{margin:24px 0;display:flex;flex-direction:column;gap:10px}
+.mc-inicio-cab{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mc-inicio-cab h2{margin:0}
+.mc-alerta{margin:0;font-size:14px;color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:8px 12px}
+.mc-nome{margin:4px 0 8px}
+.mc-atalhos{margin:14px 0 4px;flex-wrap:wrap}
+.mc-notas{white-space:pre-wrap;margin:0;font-size:14.5px;line-height:1.55;color:var(--ink)}
+.mc-hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.mc-hist li{display:flex;flex-direction:column;gap:3px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.mc-hist .mc-t{color:var(--ink)}
+.mc-hist small{color:var(--muted)}

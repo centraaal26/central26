@@ -187,6 +187,16 @@ export function criarApi() {
         async ler(clienteId) { return ok(await sb.from("crm_mackay").select("*").eq("cliente_id", clienteId).maybeSingle()); },
         async guardar(clienteId, campos) { return ok(await sb.from("crm_mackay").upsert({ cliente_id: clienteId, ...campos }).select().single()); },
       },
+      // quem não é do Comercial: só os clientes de que é responsável (script 61)
+      meus: {
+        async carregar(euId) {
+          const clientes = ok(await sb.from("crm_clientes").select("id,nome,etapa,marca,tipo,telefone,whatsapp,email,notas,origem,fonte,responsavel_id,criado_em,atualizado_em")
+            .eq("responsavel_id", euId).order("criado_em", { ascending: false }).limit(300));
+          const ids = clientes.map((c) => c.id);
+          const contactos = ids.length ? ok(await sb.from("crm_contactos").select("*").in("cliente_id", ids).order("criado_em", { ascending: false }).limit(1000)) : [];
+          return { clientes, contactos };
+        },
+      },
       async carregar() {
         const [clientes, produtos, vendas, contactos, importacoes] = await Promise.all([
           todas(() => sb.from("crm_clientes").select("*").order("nome")),

@@ -656,10 +656,10 @@ function vistaMudarPassword() {
     '<div class="entrada-titulo"><span class="passo-entrada">Primeira entrada</span><h1>Escolhe a tua palavra-passe</h1><p>Olá, ' + esc(S.eu?.nome?.split(" ")[0] || "") + '. Antes de começar, escolhe uma palavra-passe só tua.</p></div>' +
     (S.erroEntrada ? '<div class="erro-entrada" role="alert">' + esc(S.erroEntrada) + "</div>" : "") +
     '<div class="form-entrada">' +
-    '<label>Nova palavra-passe<input id="n-pass" type="password" autocomplete="new-password" minlength="8" required></label>' +
-    '<label>Repetir palavra-passe<input id="n-pass2" type="password" autocomplete="new-password" minlength="8" required></label>' +
+    '<label>Nova palavra-passe<input id="n-pass" type="password" autocomplete="new-password" minlength="' + PASS_MIN + '" required></label>' + regrasPassHTML("rp-n") +
+    '<label>Repetir palavra-passe<input id="n-pass2" type="password" autocomplete="new-password" minlength="' + PASS_MIN + '" required></label>' +
     '<button class="btn" type="submit"' + (S.aEntrar ? " disabled" : "") + ">" + (S.aEntrar ? "A guardar…" : "Guardar e entrar") + "</button>" +
-    '<p class="nota-entrada">Pelo menos 8 caracteres, com letras e números.</p>' +
+    '<p class="nota-entrada">Dica: uma frase curta que só tu saibas, com um número, é fácil de lembrar e difícil de adivinhar.</p>' +
     '<button type="button" class="btn-ghost-entrada" data-acao="sair">Sair</button>' +
     "</div></form>");
 }
@@ -1294,7 +1294,7 @@ function vistaDefinicoes() {
   if (eGestor(S.eu)) h += '<section class="cartao-sec"><h3>Modelos de tarefas</h3><p>Rotinas sugeridas para cada marca e departamento. Escolhes as que queres e atribuis depois a cada pessoa.</p><div class="acts"><button class="btn sec" data-acao="modelos">Carregar modelos</button></div></section>';
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   if (!standalone) h += '<section class="cartao-sec so-browser"><h3>Instalar a app</h3><p>No Android: Chrome → menu ⋮ → «Instalar app». No iPhone: Safari → Partilhar → «Adicionar ao ecrã principal».</p>' + (S.instalar ? '<div class="acts"><button class="btn pri" data-acao="instalar">Instalar agora</button></div>' : "") + "</section>";
-  h += '<section class="cartao-sec"><h3>Palavra-passe</h3><form class="form" id="form-mudar"><div class="campos-2"><div class="campo"><label for="mp-1">Nova palavra-passe</label><input id="mp-1" type="password" autocomplete="new-password" minlength="8"></div><div class="campo"><label for="mp-2">Repetir</label><input id="mp-2" type="password" autocomplete="new-password" minlength="8"></div></div><div class="acts"><button class="btn sec" type="submit">Mudar palavra-passe</button></div></form></section>';
+  h += '<section class="cartao-sec"><h3>Palavra-passe</h3><form class="form" id="form-mudar"><div class="campos-2"><div class="campo"><label for="mp-1">Nova palavra-passe</label><input id="mp-1" type="password" autocomplete="new-password" minlength="' + PASS_MIN + '"></div><div class="campo"><label for="mp-2">Repetir</label><input id="mp-2" type="password" autocomplete="new-password" minlength="' + PASS_MIN + '"></div></div>' + regrasPassHTML("rp-m") + '<div class="acts"><button class="btn sec" type="submit">Mudar palavra-passe</button></div></form></section>';
   h += '<section class="cartao-sec"><h3>Sessão</h3><p>Central 26 · versão ' + VERSAO + (api.modo === "demo" ? " · modo de demonstração" : "") + (document.documentElement.style.getPropertyValue("--ios-falta") ? ' <small class="muted">· ecrã ' + innerHeight + "/" + Math.max(screen.width, screen.height) + (document.documentElement.classList.contains("ios-curto") ? " ajustado" : "") + "</small>" : "") + '</p><div class="acts"><button class="btn perigo-sec" data-acao="sair">Sair</button></div></section>';
   return h;
 }
@@ -1676,10 +1676,13 @@ document.addEventListener("submit", async (e) => {
   if (f.id === "form-entrar") {
     const email = $("#e-email").value, pass = $("#e-pass").value;
     if (!email || !pass) { S.erroEntrada = "Indica o email e a palavra-passe."; render(); return; }
+    const espera = esperaEntrada();
+    if (espera) { S.erroEntrada = "Demasiadas tentativas erradas. Espera " + (espera > 90 ? Math.ceil(espera / 60) + " minutos" : espera + " segundos") + " e tenta outra vez."; render(); return; }
     definirPartilhado(!!$("#e-partilhado")?.checked);
     S.aEntrar = true; S.erroEntrada = ""; render();
     try {
-      await api.entrar(email, pass);
+      try { await api.entrar(email, pass); } catch (err) { if (/errados/.test(err.message)) falhouEntrada(); throw err; }
+      limparFalhasEntrada();
       try { aparelhoPartilhado() ? localStorage.removeItem("central26-email") : localStorage.setItem("central26-email", email.trim().toLowerCase()); } catch { /* sem armazenamento */ }
       S.aEntrar = false; S.fase = "a-carregar"; render(); await entrarNaApp(await api.sessao());
     }
@@ -1759,13 +1762,51 @@ document.addEventListener("submit", async (e) => {
   }
 });
 
+// Regras da palavra-passe (v1.57). O mínimo de caracteres também está definido no Supabase (Authentication).
+const PASS_MIN = 10;
+const PASS_COMUNS = ["password", "palavrapasse", "passe", "central", "centraltwentysix", "twentysix", "grupotwentysix", "barbearia", "barbeiro", "grooms", "academy",
+  "benfica", "sporting", "porto", "fcporto", "braga", "portugal", "lisboa", "gaia", "qwerty", "azerty", "admin", "administrador", "teste", "test", "welcome", "bemvindo",
+  "iloveyou", "amor", "abc", "abcd", "abcdef", "senha", "segredo", "trabalho"];
+const semAcento = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function regrasPass(a, eu) {
+  const base = semAcento(a).replace(/[^a-z]/g, ""), baixo = semAcento(a);
+  const partes = [...semAcento(eu?.nome).split(/\s+/), semAcento(eu?.email).split("@")[0]].filter((x) => x && x.length >= 4);
+  const seq = ["0123456789", "1234567890", "qwertyuiop", "abcdefghij", "azertyuiop"];
+  return [
+    ["tam", "Pelo menos " + PASS_MIN + " caracteres", a.length >= PASS_MIN],
+    ["mix", "Letras e números", /[a-zA-Z]/.test(a) && /\d/.test(a)],
+    ["nome", "Sem o teu nome nem o teu email", !partes.some((x) => baixo.includes(x))],
+    ["comum", "Nada óbvio (nome da empresa, clube, «password», 123456…)", !!a && !PASS_COMUNS.includes(base) && !/^(.)\1+$/.test(a.replace(/\d+$/, "")) && !seq.some((x) => baixo.includes(x.slice(0, 6))) && !/^central-\d{4}-/i.test(a)],
+  ];
+}
 function validarPass(a, b) {
-  if (a.length < 8) return "A palavra-passe precisa de pelo menos 8 caracteres.";
-  if (!/[a-zA-Z]/.test(a) || !/\d/.test(a)) return "Usa letras e números na palavra-passe.";
-  if (/^central-\d{4}-/i.test(a)) return "Escolhe uma palavra-passe diferente da temporária.";
+  const falha = regrasPass(a, S.eu).find(([, , ok]) => !ok);
+  if (falha) return { tam: "A palavra-passe precisa de pelo menos " + PASS_MIN + " caracteres.", mix: "Usa letras e números na palavra-passe.", nome: "Não uses o teu nome nem o teu email na palavra-passe.",
+    comum: "Essa palavra-passe é fácil de adivinhar. Escolhe outra." }[falha[0]];
   if (a !== b) return "As duas palavras-passe não são iguais.";
   return "";
 }
+const regrasPassHTML = (id) => '<ul class="regras-pass" id="' + id + '" aria-live="polite">' + regrasPass("", S.eu).map(([k, r]) => '<li data-r="' + k + '">' + esc(r) + "</li>").join("") + "</ul>";
+function atualizarRegrasPass(input, lista) {
+  const ul = document.getElementById(lista); if (!ul) return;
+  for (const [k, , ok] of regrasPass(input.value, S.eu)) ul.querySelector('[data-r="' + k + '"]')?.classList.toggle("ok", !!input.value && ok);
+}
+
+// Travão no ecrã de entrada (v1.57): depois de 5 tentativas erradas neste aparelho, espera 30 s, depois 1, 2, 4… minutos (até 15).
+// O limite que conta é o do servidor (Supabase Auth, por endereço IP); este só evita tentativas seguidas a partir da app.
+const FALHAS_K = "central26-falhas-entrada";
+const lerFalhas = () => { try { return JSON.parse(localStorage.getItem(FALHAS_K) || "null") || { n: 0, ate: 0 }; } catch { return { n: 0, ate: 0 }; } };
+const esperaEntrada = () => Math.max(0, Math.ceil((lerFalhas().ate - Date.now()) / 1000));
+function falhouEntrada() {
+  const f = lerFalhas(); f.n++;
+  if (f.n >= 5) f.ate = Date.now() + Math.min(30000 * 2 ** (f.n - 5), 15 * 60000);
+  try { localStorage.setItem(FALHAS_K, JSON.stringify(f)); } catch { /* sem armazenamento */ }
+}
+function limparFalhasEntrada() { try { localStorage.removeItem(FALHAS_K); } catch { /* */ } }
+document.addEventListener("input", (e) => {
+  if (e.target?.id === "n-pass") atualizarRegrasPass(e.target, "rp-n");
+  else if (e.target?.id === "mp-1") atualizarRegrasPass(e.target, "rp-m");
+});
 
 const avisoMaiusculas = (e) => { if (e.target?.id === "e-pass" && e.getModifierState) { const c = $("#e-caps"); if (c) c.hidden = !e.getModifierState("CapsLock"); } };
 document.addEventListener("keyup", avisoMaiusculas);

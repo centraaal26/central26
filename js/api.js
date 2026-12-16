@@ -7,7 +7,7 @@ const TRADUCOES = [
   [/Invalid login credentials/i, "Email ou palavra-passe errados."],
   [/Email not confirmed/i, "A conta ainda não foi confirmada. Fala com a administração."],
   [/User is banned|banned/i, "Esta conta está desativada. Fala com a administração."],
-  [/Password should be at least|weak.password|Password is known/i, "A palavra-passe é demasiado fraca. Usa pelo menos 8 caracteres, com letras e números."],
+  [/Password should be at least|weak.password|Password is known/i, "A palavra-passe é demasiado fraca. Usa pelo menos 10 caracteres, com letras e números, e nada óbvio."],
   [/same_password|New password should be different/i, "A nova palavra-passe tem de ser diferente da atual."],
   [/Failed to fetch|NetworkError|Load failed/i, "Sem ligação à internet. Verifica a rede e tenta outra vez."],
   [/JWT expired|session.*(missing|expired)/i, "A sessão expirou. Volta a entrar."],

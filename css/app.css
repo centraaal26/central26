@@ -2791,3 +2791,11 @@ body.protegida img{-webkit-user-drag:none}
 .mc-hist li{display:flex;flex-direction:column;gap:3px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 .mc-hist .mc-t{color:var(--ink)}
 .mc-hist small{color:var(--muted)}
+/* regras da palavra-passe (v1.57) */
+.regras-pass{list-style:none;margin:-4px 0 4px;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.regras-pass li{display:flex;gap:8px;align-items:flex-start}
+.regras-pass li::before{content:"";flex:none;width:12px;height:12px;margin-top:3px;border-radius:50%;border:1.5px solid currentColor;opacity:.6}
+.regras-pass li.ok{color:var(--ok)}
+.regras-pass li.ok::before{background:currentColor;opacity:1}
+.cartao-entrada .regras-pass{color:#B9B2A3}
+.cartao-entrada .regras-pass li.ok{color:#7FCB9B}

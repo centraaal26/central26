@@ -702,11 +702,17 @@ export function criarApi() {
         ]);
         // procura dos últimos 90 dias (script 20), para saber quando encomendar ao laboratório
         const procura = await sb.rpc("stk_procura", { p_dias: 90 });
-        return { produtos, movimentos: ok(movimentos), config: ok(config), procura: procura.error ? null : procura.data };
+        // encomendas ao fornecedor ainda a caminho (script 64); sem o script, a lista fica vazia
+        const enc = await sb.from("stk_encomendas").select("*").eq("estado", "a_caminho").order("chega_em");
+        return { produtos, movimentos: ok(movimentos), config: ok(config), procura: procura.error ? null : procura.data, encomendas: enc.error ? null : enc.data };
       },
       async catalogoMultixop() { return ok(await sb.rpc("stk_catalogo_multixop")); },
       async movimento(id, tipo, qtd, nota) { return ok(await sb.rpc("stk_movimento", { p_produto: id, p_tipo: tipo, p_qtd: qtd, p_nota: nota || "" })); },
       async ignorar(id) { return ok(await sb.rpc("stk_ignorar", { p_produto: id })); },
+      async encomendar(id, qtd, chega, fornecedor, nota) { return ok(await sb.rpc("stk_encomenda_criar", { p_produto: id, p_qtd: qtd, p_chega: chega || null, p_fornecedor: fornecedor || "", p_nota: nota || "" })); },
+      async mudarEncomenda(id, qtd, chega) { return ok(await sb.rpc("stk_encomenda_mudar", { p_id: id, p_qtd: qtd ?? null, p_chega: chega || null })); },
+      async receberEncomenda(id, qtd) { return ok(await sb.rpc("stk_encomenda_receber", { p_id: id, p_qtd: qtd ?? null })); },
+      async cancelarEncomenda(id) { return ok(await sb.rpc("stk_encomenda_cancelar", { p_id: id })); },
       async criar(p) { return ok(await sb.from("stk_produtos").insert(p).select().single()); },
       async atualizar(id, campos) { return ok(await sb.from("stk_produtos").update(campos).eq("id", id).select().single()); },
       async apagar(id) { ok(await sb.from("stk_produtos").delete().eq("id", id)); },
@@ -716,6 +722,7 @@ export function criarApi() {
         const canal = sb.channel("central26-stk")
           .on("postgres_changes", { event: "*", schema: "public", table: "stk_produtos" }, (p) => cb("produto", p.eventType, p.new, p.old))
           .on("postgres_changes", { event: "INSERT", schema: "public", table: "stk_movimentos" }, (p) => cb("movimento", p.eventType, p.new, p.old))
+          .on("postgres_changes", { event: "*", schema: "public", table: "stk_encomendas" }, (p) => cb("encomenda", p.eventType, p.new, p.old))
           .subscribe();
         return () => sb.removeChannel(canal);
       },

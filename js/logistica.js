@@ -277,7 +277,7 @@ export function criarLogistica(ctx) {
     const vd = e.venda, v = vendaPf();
     const pagos = e.itens.filter((i) => !i.oferta && i.preco != null), ofertas = e.itens.filter((i) => i.oferta);
     let h = '<section class="p-sec"><h3>Venda <span class="mono">' + esc(TIPOS_CLI[vd.tipo_cliente] || "") + (v ? " · " + esc(v.curtoEsc(vd.escalao)) : "") + '</span></h3><div class="tabela-scroll"><table class="crm-tabela ne-venda"><thead><tr><th>Artigo</th><th class="n">Qtd.</th><th class="n">Preço</th><th class="n">Total</th></tr></thead><tbody>' +
-      pagos.map((i) => "<tr><td>" + esc(i.descricao) + '</td><td class="n">' + esc(i.qtd) + '</td><td class="n">' + eur2(i.preco) + '</td><td class="n">' + eur2(r2((+i.qtd || 0) * i.preco)) + "</td></tr>").join("") +
+      pagos.map((i) => "<tr><td>" + esc(i.descricao) + '</td><td class="n">' + esc(i.qtd) + '</td><td class="n">' + eur2(i.preco) + '</td><td class="n">' + eur2(v ? v.totalLinha(i.qtd, i.preco, vd.iva ?? 23) : r2((+i.qtd || 0) * i.preco)) + "</td></tr>").join("") +
       ofertas.map((i) => "<tr><td>" + esc(i.descricao) + ' <span class="ne-oferta-tag">Oferta</span></td><td class="n">' + esc(i.qtd) + '</td><td class="n">—</td><td class="n">0,00 €</td></tr>').join("") + "</tbody></table></div>";
     const sem = e.itens.filter((i) => !i.oferta && i.preco == null);
     if (sem.length) h += '<p class="muted">Sem preço: ' + esc(sem.map((i) => i.qtd + "× " + i.descricao).join(", ")) + ".</p>";
@@ -575,6 +575,9 @@ export function criarLogistica(ctx) {
     return (semPreco.length ? '<p class="ne-aviso">' + (semPreco.length === 1 ? "Um artigo não tem" : semPreco.length + " artigos não têm") + " preço na tabela: escreve o preço ou escolhe o artigo da lista.</p>" : "") +
       v.htmlTotais({ ...vendaDe(n, cid), estado: ["influencer", "embaixador"].includes(n.tipo_cli) ? "sem-patamar" : "rascunho" });
   }
+  // total da linha sem IVA, contado como na fatura (ver proformas.js, linhaFatura)
+  function totalNova(it) { const v = vendaPf(); return v ? v.totalLinha(it.qtd, it.preco, +v.cfg().iva) : r2((+it.qtd || 0) * it.preco); }
+
   function linhaNova(n, it, precos, oferta) {
     const id = it.id, tabela = precos && !oferta ? precoTabela(n, it) : null;
     return '<div class="ne-l' + (precos ? "" : " sem-preco") + (oferta ? " oferta" : "") + '">' +
@@ -582,7 +585,7 @@ export function criarLogistica(ctx) {
       '<label class="sr" for="ni-d-' + id + '">' + (oferta ? "Produto oferecido" : "Artigo") + '</label><input class="inp d" id="ni-d-' + id + '" data-novo-item="' + id + '" data-campo="descricao" value="' + esc(it.descricao) + '" placeholder="' + (oferta ? "Produto oferecido" : "Artigo") + '" list="lista-produtos" autocomplete="off"' + (oferta ? ' data-oferta="1"' : "") + ">" +
       (precos ? (oferta ? '<span class="p ne-oferta-tag">Oferta</span><span class="t mono">0,00 €</span>'
         : '<span class="p ne-preco"><label class="sr" for="ni-p-' + id + '">Preço por unidade, sem IVA</label><input class="inp" id="ni-p-' + id + '" data-novo-item="' + id + '" data-campo="preco" inputmode="decimal" value="' + numIn(it.preco) + '" placeholder="—" autocomplete="off"><i>€</i></span>' +
-          '<span class="t mono" id="ni-t-' + id + '">' + (it.preco != null ? eur2(r2((+it.qtd || 0) * it.preco)) : "—") + "</span>" +
+          '<span class="t mono" id="ni-t-' + id + '">' + (it.preco != null ? eur2(totalNova(it)) : "—") + "</span>" +
           '<small class="ne-tab" id="ni-tab-' + id + '"' + (it.mudado && tabela != null && tabela !== it.preco ? "" : " hidden") + ">Tabela: " + (tabela != null ? eur2(tabela) : "") + "</small>") : "") +
       '<button type="button" class="ib x" data-acao="' + (oferta ? "ne-oferta-apagar" : "ne-item-apagar") + '" data-item="' + id + '" aria-label="Remover"' + (!oferta && n.itens.length < 2 ? " hidden" : "") + ">" + I.x + "</button></div>";
   }
@@ -920,7 +923,7 @@ export function criarLogistica(ctx) {
   function atualizarResumo(it) {
     const n = G.nova; if (!n) return;
     if (it && !n.ofertas?.includes(it)) {
-      const tt = document.getElementById("ni-t-" + it.id); if (tt) tt.textContent = it.preco != null ? eur2(r2((+it.qtd || 0) * it.preco)) : "—";
+      const tt = document.getElementById("ni-t-" + it.id); if (tt) tt.textContent = it.preco != null ? eur2(totalNova(it)) : "—";
       const tb = document.getElementById("ni-tab-" + it.id), tab = precoTabela(n, it);
       if (tb) { tb.hidden = !(it.mudado && tab != null && tab !== it.preco); tb.textContent = "Tabela: " + (tab != null ? eur2(tab) : ""); }
     }

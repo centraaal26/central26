@@ -1890,6 +1890,34 @@ html.ios-curto .toast{bottom:calc(20px + var(--tabbar-h) + env(safe-area-inset-b
 .stk-sug b{font-size:20px;font-weight:500}
 .stk-sug small{font-size:12px;color:var(--muted)}
 .stk-prev{margin:4px 0 0;font-size:13.5px;color:var(--muted);line-height:1.5}
+/* Stocks: encomendas ao fornecedor por chegar (v1.59) */
+.stk-vem{font-size:12px;font-weight:600;color:var(--ok)}
+.stk-p-qtd .stk-vem{font-size:13px;margin-left:4px}
+.stk-chegar-sec{border-color:color-mix(in srgb,var(--ok) 35%,var(--line));background:color-mix(in srgb,var(--ok) 4%,var(--surface))}
+.stk-chegar-sec>p,.stk-encomendar>p{margin:0 0 10px;font-size:13.5px;color:var(--muted)}
+.stk-alerta.stk-enc{border-left-color:var(--ok)}
+.stk-alerta.stk-enc.atraso{border-left-color:var(--warn)}
+.stk-alerta.stk-enc.atraso .stk-al-t small{color:var(--warn)}
+.stk-sug-b{flex:none}
+.stk-enc-lista{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.stk-enc-l{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--ok);border-radius:10px;background:var(--surface)}
+.stk-enc-l.atraso{border-left-color:var(--warn)}
+.stk-enc-i{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.stk-enc-i>b{font-size:20px;font-weight:500;color:var(--ok);flex:none}
+.stk-enc-i span{display:flex;flex-direction:column;font-size:14px;min-width:0}
+.stk-enc-i small{color:var(--muted);font-size:12.5px}
+.stk-enc-l.atraso .stk-enc-i span{color:var(--warn)}
+.stk-enc-ed{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%}
+.stk-enc-ed input{height:36px;border:1px solid var(--line-strong);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
+.stk-enc-ed input[type=number]{width:90px}
+.stk-enc-form .campos-3{grid-template-columns:150px 170px minmax(0,1fr)}
+.stk-enc-form .dica{font-size:12px;color:var(--faint)}
+@media (max-width:820px){
+  .stk-enc-form .campos-3{grid-template-columns:1fr 1fr}
+  .stk-enc-form .campos-3 .campo:last-child{grid-column:1/-1}
+  .stk-alerta .stk-sug-b{width:100%;justify-content:center}
+  .stk-enc-l .acts{width:100%}.stk-enc-l .acts .btn{flex:1;justify-content:center}
+}
 .rel-sec .ranking{margin-top:4px}
 
 /* Números e valores das tabelas nunca partem a meio (ex.: o € numa linha à parte) */

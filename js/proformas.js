@@ -18,13 +18,31 @@ const lerNum = (t) => { const s = String(t ?? "").replace(/\s|€|%/g, "").repla
 const numIn = (v) => (v == null ? "" : String(r2(v)).replace(".", ","));
 export const refPf = (p) => "PF-" + String(p?.numero ?? "").padStart(4, "0");
 
+// Contas como na fatura do MultiXop: o preço unitário passa a ter IVA e é arredondado ao cêntimo (9,97 → 12,26),
+// cada linha é quantidade × esse preço, os descontos aplicam-se à linha com IVA (arredondada ao cêntimo) e o valor
+// sem IVA de cada linha sai dividindo pelo IVA. Assim os totais batem certo com a fatura ao cêntimo.
+const rc = (v) => Math.round(Number(((Number(v) || 0) * 100).toFixed(6))) / 100;
+export function linhaFatura(qtd, preco, ivaPct, descs = []) {
+  const f = 1 + (+ivaPct || 0) / 100;
+  const bruto = rc(Math.max(0, +qtd || 0) * rc(Math.max(0, +preco || 0) * f));
+  const passos = [bruto]; for (const d of descs) passos.push(rc(passos[passos.length - 1] * (1 - (+d || 0) / 100)));
+  const semIva = passos.map((v) => rc(v / f));
+  return { comIva: passos[passos.length - 1], semIva: semIva[semIva.length - 1], brutoSemIva: semIva[0], passosSemIva: semIva };
+}
+// valor da linha sem IVA, antes de descontos (o que aparece na coluna Total das linhas)
+export const totalLinha = (qtd, preco, ivaPct) => linhaFatura(qtd, preco, ivaPct).brutoSemIva;
+
 export function totais(p) {
-  const sub = r2((p.itens || []).reduce((s, i) => s + r2(Math.max(0, +i.qtd || 0) * Math.max(0, +i.preco || 0)), 0));
   // desconto de parceria (embaixador ou influencer): não acumula com os escalões, só conta no preço Base
   const ativa = p.parceria !== undefined ? !!p.parceria && p.escalao === "base" : !!p.embaixador;
   const emb = ativa ? +p.desc_embaixador || 0 : 0, desc = +p.desconto || 0;
-  const aposEmb = r2(sub * (1 - emb / 100)), base = r2(aposEmb * (1 - desc / 100)), iva = r2(base * (+p.iva || 0) / 100);
-  return { sub, descEmb: r2(sub - aposEmb), descExtra: r2(aposEmb - base), base, iva, total: r2(base + iva), unidades: (p.itens || []).reduce((s, i) => s + (+i.qtd || 0), 0) };
+  let sub = 0, aposEmb = 0, base = 0, total = 0;
+  for (const i of p.itens || []) {
+    const l = linhaFatura(i.qtd, i.preco, p.iva, [emb, desc]);
+    sub += l.passosSemIva[0]; aposEmb += l.passosSemIva[1]; base += l.passosSemIva[2]; total += l.comIva;
+  }
+  sub = rc(sub); aposEmb = rc(aposEmb); base = rc(base); total = rc(total);
+  return { sub, descEmb: rc(sub - aposEmb), descExtra: rc(aposEmb - base), base, iva: rc(total - base), total, unidades: (p.itens || []).reduce((s, i) => s + (+i.qtd || 0), 0) };
 }
 
 export function criarProformas(ctx) {
@@ -360,7 +378,7 @@ export function criarProformas(ctx) {
       h += '<tr class="' + (it && +it.qtd > 0 ? "on" : "") + '"' + (esconde ? " hidden" : "") + ' data-pf-linha="' + esc(normalizar(x.desc + " " + x.cod)) + '"><td>' + esc(x.desc) + (falta ? '<small>sem preço ' + esc(curtoEsc(p.escalao)) + ": usa o Base</small>" : "") + "</td>" +
         '<td class="n">' + (preco != null ? eur2(preco) : "—") + '</td><td class="n">' + (prvp && preco != null ? pct(((prvp - preco) / prvp) * 100) : "—") + "</td>" +
         '<td class="n">' + (ed ? '<label class="sr" for="pf-q-' + esc(x.cod) + '">Quantidade de ' + esc(x.desc) + '</label><input class="inp mini n pf-qtd" id="pf-q-' + esc(x.cod) + '" data-pf-qtd="' + esc(x.cod) + '" inputmode="numeric" value="' + (it ? it.qtd : "") + '" placeholder="0">' : it ? it.qtd : "") + "</td>" +
-        '<td class="n" id="pf-lt-' + esc(x.cod) + '">' + (it ? eur2(r2(it.qtd * it.preco)) : "") + "</td></tr>";
+        '<td class="n" id="pf-lt-' + esc(x.cod) + '">' + (it ? eur2(totalLinha(it.qtd, it.preco, p.iva)) : "") + "</td></tr>";
     }
     return h + "</tbody></table></div>";
   }
@@ -391,7 +409,7 @@ export function criarProformas(ctx) {
     if (sem.length === itens.length) return '<div class="pf-margem"><span>Margem</span><small>Falta o custo destes produtos (CRM → Margens).</small></div>';
     const custo = itens.reduce((s, i) => s + (custos[i.codigo] ?? 0) * (+i.qtd || 0), 0);
     // sem custo conhecido, a margem conta só com a parte da proforma que tem custo
-    const baseCom = sem.length ? t.base * (itens.filter((i) => custos[i.codigo] != null).reduce((s, i) => s + +i.qtd * +i.preco, 0) / (t.sub || 1)) : t.base;
+    const baseCom = sem.length ? t.base * (itens.filter((i) => custos[i.codigo] != null).reduce((s, i) => s + totalLinha(i.qtd, i.preco, p.iva), 0) / (t.sub || 1)) : t.base;
     const m = baseCom - custo, pm = baseCom ? (m / baseCom) * 100 : 0;
     return '<div class="pf-margem' + (pm < 20 ? " baixa" : "") + '"><span>Margem <small>só a direção vê</small></span><b>' + eur2(m) + " · " + pct(pm) + "</b>" +
       "<small>Custo dos produtos " + eur2(custo) + (sem.length ? " · sem custo: " + esc(sem.map((i) => i.descricao || descDe(i.codigo)).join(", ")) + " (fora da conta)" : "") + "</small></div>";
@@ -413,7 +431,7 @@ export function criarProformas(ctx) {
       '<div class="doc"><h1>PROFORMA</h1><p><b>' + e(refPf(p)) + "</b></p><p>Data: " + e(dataPt(p.criado_em)) + "</p>" + (p.validade ? "<p>Válida até: " + e(dataPt(p.validade)) + "</p>" : "") + "</div></header>" +
       '<div class="cli"><b>' + e(c.nome) + "</b>" + (c.nif ? " · NIF " + e(c.nif) : "") + "<br>" + e([c.morada, [c.cp, c.localidade].filter(Boolean).join(" ")].filter(Boolean).join(", ")) + ([c.telefone, c.telemovel, c.email].filter(Boolean).length ? "<br>" + e([c.telefone, c.telemovel, c.email].filter(Boolean).join(" · ")) : "") + "</div>" +
       '<table><thead><tr><th>Ref.</th><th>Descrição</th><th class="n">Qtd.</th><th class="n">Preço unit.</th><th class="n">Total</th></tr></thead><tbody>' +
-      linhas.map((i) => "<tr><td>" + e(i.codigo) + "</td><td>" + e(i.descricao || descDe(i.codigo)) + '</td><td class="n">' + e(i.qtd) + '</td><td class="n">' + e(eur2(i.preco)) + '</td><td class="n">' + e(eur2(r2(i.qtd * i.preco))) + "</td></tr>").join("") + "</tbody></table>" +
+      linhas.map((i) => "<tr><td>" + e(i.codigo) + "</td><td>" + e(i.descricao || descDe(i.codigo)) + '</td><td class="n">' + e(i.qtd) + '</td><td class="n">' + e(eur2(i.preco)) + '</td><td class="n">' + e(eur2(totalLinha(i.qtd, i.preco, p.iva))) + "</td></tr>").join("") + "</tbody></table>" +
       '<div class="tot"><div><span>Subtotal</span><span>' + e(eur2(t.sub)) + "</span></div>" + (t.descEmb ? "<div><span>Desconto (" + e(pct(p.desc_embaixador)) + ")</span><span>−" + e(eur2(t.descEmb)) + "</span></div>" : "") +
       (t.descExtra ? "<div><span>Desconto (" + e(pct(p.desconto)) + ")</span><span>−" + e(eur2(t.descExtra)) + "</span></div>" : "") +
       "<div><span>Total sem IVA</span><span>" + e(eur2(t.base)) + "</span></div><div><span>IVA " + e(pct(p.iva)) + "</span><span>" + e(eur2(t.iva)) + '</span></div><div class="g"><span>Total</span><span>' + e(eur2(t.total)) + "</span></div></div>" +
@@ -565,7 +583,7 @@ export function criarProformas(ctx) {
       const itens = atualizarItens(p, cod, q);
       guardar(p.id, { itens });
       const it = itens.find((i) => i.codigo === cod), tt = totais(p);
-      const lt = document.getElementById("pf-lt-" + cod); if (lt) lt.textContent = it ? eur2(r2(it.qtd * it.preco)) : "";
+      const lt = document.getElementById("pf-lt-" + cod); if (lt) lt.textContent = it ? eur2(totalLinha(it.qtd, it.preco, p.iva)) : "";
       t.closest("tr")?.classList.toggle("on", q > 0);
       const tot = document.getElementById("pf-totais"); if (tot) tot.innerHTML = htmlTotais(p, tt);
       const un = document.getElementById("pf-unid"); if (un) un.textContent = tt.unidades + " unid.";
@@ -601,6 +619,7 @@ export function criarProformas(ctx) {
     garantir, carregar: () => (P.estado === "pronto" ? Promise.resolve() : carregar()), pronto: () => P.estado === "pronto", catalogo, precoDe, nomeEsc, curtoEsc, pctPar, cfg,
     codigoDe(desc) { const n = normalizar(desc || ""); if (!n) return null; const x = catalogo().find((c) => normalizar(c.desc) === n || normalizar(c.cod) === n); return x ? x.cod : null; },
     totais: (p) => totais({ desconto: 0, ...p }),
+    totalLinha,
     htmlTotais(p) { const q = { estado: "rascunho", desconto: 0, ...p }; return htmlTotais(q, totais(q)); },
   };
 

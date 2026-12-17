@@ -484,6 +484,19 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - **Projeto:** `central26` na organização `ondina-maia`, com os dados na Europa (`de.sentry.io`). Só aceita erros vindos de `centraaal26.github.io` e `central26.online` (Allowed Domains), e os IPs são apagados.
 - **CSP:** `connect-src` aceita só o endereço de receção desse projeto (`o4512617190326272.ingest.de.sentry.io`). Se o DSN mudar, muda também aqui.
 
+### 3z-u. Totais como na fatura e encomendas por chegar (v1.59)
+- **Totais iguais aos do MultiXop** (`supabase/63-totais-como-fatura.sql` e `js/proformas.js`, `linhaFatura`). O MultiXop parte do preço com IVA arredondado ao cêntimo (9,97 → 12,26). Cada linha é a quantidade vezes esse preço; os descontos aplicam-se à linha com IVA, arredondada ao cêntimo; o valor sem IVA de cada linha sai dividindo pelo IVA. A soma das linhas dá o total.
+  - Exemplo real: 17 ceras a 9,97 € davam 208,47 € na Central e 208,42 € na fatura. Agora dão 208,42 € (169,44 € + 38,98 € de IVA).
+  - O desconto de influencer bate com o SAF-T, por exemplo 85,2195 € na linha de 9 unidades.
+  - Vale para as proformas, a Nova encomenda e o detalhe da venda. As proformas já faturadas ficam como estavam.
+- **Stocks → Por chegar** (`supabase/64-stocks-por-chegar.sql`, tabela `stk_encomendas`), pedido do Samuel.
+  - Quando se encomenda ao fornecedor ou ao laboratório, regista-se no produto a quantidade e o dia previsto de chegada. Por omissão, esse dia é o prazo de fabrico do produto.
+  - Não conta como stock: aparece à parte («+N por chegar»), numa secção na página e no cartão de cada produto.
+  - «Chegou tudo» ou «Chegou só parte» dá entrada no stock com um movimento normal. A parte que falta fica a caminho.
+  - A sugestão «Encomendar ao laboratório» conta com o que já vem a caminho, por isso não sugere a mesma encomenda duas vezes.
+  - Escrita só pelas funções `stk_encomenda_*`, para quem vê os Stocks.
+  - Teste: `supabase/testes/64.test.sql`. Resultado esperado: criada chega+30d stock_igual=true | parcial: estado=a_caminho falta=30 stock+20 | resto: estado=recebida recebidas=50 stock+50 | cancelar_fechada=recusado | insert_direto=recusado | logistica_le=1 | outro_le=0 | outro_cria=recusado | anon=recusado.
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

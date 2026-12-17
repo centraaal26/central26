@@ -23,6 +23,7 @@ export function criarStocks(ctx) {
       T.produtos = Object.fromEntries(d.produtos.map((p) => [p.id, p]));
       T.movs = d.movimentos; T.config = d.config || { avisar: [], hora_inicio: 8, hora_fim: 21 };
       T.procura = d.procura ? Object.fromEntries(d.procura.map((x) => [x.produto_id, x])) : null;
+      T.enc = Object.fromEntries((d.encomendas || []).map((e) => [e.id, e])); T.temEnc = d.encomendas != null;
       T.estado = "pronto";
       if (!desligar && api.stk.subscrever) desligar = api.stk.subscrever(aoMudar);
     } catch (e) { T.estado = /PGRST20|stk_produtos|Could not find|does not exist/i.test(String(e?.message)) ? "falta-script" : "erro"; T.erro = e.message; }
@@ -30,7 +31,8 @@ export function criarStocks(ctx) {
     if (S.aberto?.tipo === "stock") renderPainel(true);
   }
   function aoMudar(t, ev, novo, antigo) {
-    if (t === "produto") { if (ev === "DELETE") delete T.produtos[antigo.id]; else T.produtos[novo.id] = novo; }
+    if (t === "encomenda") { if (ev === "DELETE" || novo?.estado !== "a_caminho") delete T.enc[(novo?.id) || antigo?.id]; else T.enc[novo.id] = novo; }
+    else if (t === "produto") { if (ev === "DELETE") delete T.produtos[antigo.id]; else T.produtos[novo.id] = novo; }
     else if (t === "movimento" && !T.movs.some((m) => m.id === novo.id)) {
       const i = T.movs.findIndex((m) => m.local && m.produto_id === novo.produto_id && m.tipo === novo.tipo && m.quantidade === novo.quantidade);
       if (i >= 0) T.movs.splice(i, 1, novo); else T.movs.unshift(novo);
@@ -53,6 +55,17 @@ export function criarStocks(ctx) {
     return { cls: p.quantidade <= p.minimo ? "baixo" : p.quantidade <= p.minimo * 1.5 ? "perto" : "ok", pct };
   }
 
+  // Encomendas ao fornecedor ainda a caminho (script 64): não contam como stock, só como «por chegar»
+  const hojeYmd = () => ymd(new Date());
+  const aCaminho = (pid) => Object.values(T.enc || {}).filter((e) => e.produto_id === pid).sort((a, b) => a.chega_em.localeCompare(b.chega_em));
+  const porChegar = (pid) => aCaminho(pid).reduce((s, e) => s + e.quantidade, 0);
+  const diaCurto = (d) => new Date(d + "T12:00:00").toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
+  const atrasada = (e) => e.chega_em < hojeYmd();
+  const quandoChega = (e) => { const dd = Math.round((new Date(e.chega_em + "T12:00:00") - new Date(hojeYmd() + "T12:00:00")) / 864e5);
+    return dd < 0 ? "devia ter chegado a " + diaCurto(e.chega_em) : dd === 0 ? "chega hoje" : dd === 1 ? "chega amanhã" : "chega a " + diaCurto(e.chega_em) + " (" + dd + " dias)"; };
+  const prazoDe = (p) => p.prazo_fabrico_dias ?? prazoPadrao();
+  const chegaPadrao = (p) => ymd(new Date(Date.now() + prazoDe(p) * 864e5));
+
   // Quando encomendar ao laboratório: pela procura dos últimos 90 dias (vendas no Multixop do código ligado, ou retiradas)
   const prazoPadrao = () => T.config?.prazo_fabrico ?? 30, cobertura = () => T.config?.cobertura ?? 60;
   function previsao(p) {
@@ -61,9 +74,11 @@ export function criarStocks(ctx) {
     const usadas = p.codigo_multixop ? +x.vendido : +x.saidas, diaria = usadas / (x.dias || 90);
     const prazo = p.prazo_fabrico_dias ?? prazoPadrao();
     if (diaria <= 0) return { semProcura: true, prazo, fonte: p.codigo_multixop ? "vendas" : "retiradas" };
-    const dias = Math.floor(p.quantidade / diaria), folga = dias - prazo;
-    return { diaria, porMes: diaria * 30, dias, prazo, folga, fonte: p.codigo_multixop ? "vendas" : "retiradas",
-      nivel: folga <= 14 ? "encomendar" : folga <= 30 ? "breve" : "ok", sugerido: Math.max(0, Math.ceil(diaria * (prazo + cobertura()) - p.quantidade)) };
+    // o que já vem a caminho conta para a previsão (não volta a sugerir a mesma encomenda)
+    const vem = porChegar(p.id), total = p.quantidade + vem;
+    const dias = Math.floor(total / diaria), folga = dias - prazo;
+    return { diaria, porMes: diaria * 30, dias, prazo, folga, vem, fonte: p.codigo_multixop ? "vendas" : "retiradas",
+      nivel: folga <= 14 ? "encomendar" : folga <= 30 ? "breve" : "ok", sugerido: Math.max(0, Math.ceil(diaria * (prazo + cobertura()) - total)) };
   }
   const quando = (folga) => (folga <= 0 ? "já devia ter sido encomendado" : folga <= 14 ? "encomendar esta semana" : "encomendar até " + new Date(Date.now() + (folga - 14) * 864e5).toLocaleDateString("pt-PT", { day: "numeric", month: "short" }));
   function seccaoEncomendar(l) {
@@ -72,8 +87,24 @@ export function criarStocks(ctx) {
     if (!lista.length) return "";
     return '<section class="cartao-sec stk-encomendar"><h3>Encomendar ao laboratório <span class="mono muted">' + lista.length + "</span></h3><p>Pelo que se vendeu nos últimos 90 dias e pelo prazo de fabrico de cada produto. A quantidade sugerida cobre o fabrico e mais " + cobertura() + " dias.</p>" +
       '<div class="stk-al-lista">' + lista.map(({ p, x }) => '<div class="stk-alerta' + (x.nivel === "breve" ? " ign" : "") + '"><button class="stk-al-t" data-acao="stk-abrir" data-id="' + p.id + '"><b>' + esc(p.nome) + "</b><small>" +
-        "Dá para " + fmt(x.dias) + " dias · fabrico " + fmt(x.prazo) + " dias · " + esc(quando(x.folga)) + "</small></button>" +
-        '<span class="stk-sug"><b class="mono">' + fmt(x.sugerido) + "</b><small>" + esc(p.unidade) + " a encomendar</small></span></div>").join("") + "</div></section>";
+        "Dá para " + fmt(x.dias) + " dias" + (x.vem ? " (com " + fmt(x.vem) + " por chegar)" : "") + " · fabrico " + fmt(x.prazo) + " dias · " + esc(quando(x.folga)) + "</small></button>" +
+        '<span class="stk-sug"><b class="mono">' + fmt(x.sugerido) + "</b><small>" + esc(p.unidade) + " a encomendar</small></span>" +
+        (T.temEnc ? '<button class="btn sec stk-sug-b" data-acao="stk-encomendar" data-id="' + p.id + '">Já encomendei</button>' : "") + "</div>").join("") + "</div></section>";
+  }
+
+  // Encomendas a caminho (todas), por data de chegada; as atrasadas primeiro
+  function seccaoPorChegar(l) {
+    const ids = new Set(l.map((p) => p.id));
+    const lista = Object.values(T.enc || {}).filter((e) => ids.has(e.produto_id)).sort((a, b) => a.chega_em.localeCompare(b.chega_em));
+    if (!lista.length) return "";
+    const ver = T.verChegar ? lista : lista.slice(0, 4);
+    return '<section class="cartao-sec stk-chegar-sec"><h3>Por chegar <span class="mono muted">' + lista.length + "</span></h3><p>Encomendado ao fornecedor e ainda não recebido. Não conta como stock: quando chegar, carrega em «Chegou» e entra no stock.</p>" +
+      '<div class="stk-al-lista">' + ver.map((e) => { const p = T.produtos[e.produto_id];
+        return '<div class="stk-alerta stk-enc' + (atrasada(e) ? " atraso" : "") + '"><button class="stk-al-t" data-acao="stk-abrir" data-id="' + e.produto_id + '"><b>' + esc(p?.nome || "Produto") + "</b><small>" +
+          esc(quandoChega(e)) + (e.fornecedor ? " · " + esc(e.fornecedor) : "") + " · pedido por " + esc((nomeDe(e.criado_por) || "—").split(" ")[0]) + "</small></button>" +
+          '<span class="stk-sug"><b class="mono">+' + fmt(e.quantidade) + "</b><small>" + esc(p?.unidade || "un.") + " por chegar</small></span>" +
+          '<button class="btn pri stk-sug-b" data-acao="stk-chegou" data-enc="' + e.id + '">Chegou</button></div>'; }).join("") + "</div>" +
+      (lista.length > 4 ? '<button class="mostrar-feitas" data-acao="stk-ver-chegar">' + I.seta + (T.verChegar ? "Mostrar só as 4 primeiras" : "Ver todas as " + lista.length) + "</button>" : "") + "</section>";
   }
 
   async function mover(id, tipo, qtd, nota, silencioso) {
@@ -119,14 +150,17 @@ export function criarStocks(ctx) {
   function vistaProdutos() {
     const l = lista(), alertas = l.filter(emAlerta).sort((a, b) => (a.alerta === "alerta" ? 0 : 1) - (b.alerta === "alerta" ? 0 : 1) || a.quantidade - b.quantidade);
     const porContar = l.filter((p) => p.quantidade == null).length, unidades = l.reduce((s, p) => s + (p.quantidade || 0), 0);
+    const vemTotal = l.reduce((s, p) => s + porChegar(p.id), 0);
     let h = '<div class="resumo-crm resumo-eq"><div class="kpi"><span>Produtos</span><b>' + l.length + '</b></div><div class="kpi' + (alertas.length ? " alerta-kpi" : "") + '"><span>A repor</span><b>' + alertas.length +
-      '</b></div><div class="kpi"><span>Por contar</span><b>' + porContar + '</b></div><div class="kpi"><span>Unidades em stock</span><b>' + fmt(unidades) + "</b></div></div>";
+      '</b></div><div class="kpi"><span>Por contar</span><b>' + porContar + '</b></div><div class="kpi"><span>Unidades em stock</span><b>' + fmt(unidades) + "</b>" +
+      (vemTotal ? '<small>+' + fmt(vemTotal) + " por chegar</small>" : "") + "</div></div>";
     if (porContar === l.length && l.length) h += '<div class="aviso">Ainda não há quantidades. Podes contar produto a produto (abre um e usa «Acertar contagem») ou importar um Excel com as quantidades em <b>Importar</b>.</div>';
     if (alertas.length) {
       const ver = T.verAlertas ? alertas : alertas.slice(0, 3);
       h += '<section class="cartao-sec stk-alertas"><h3>A repor <span class="mono muted">' + alertas.length + '</span></h3><div class="stk-al-lista">' + ver.map(cartaoAlerta).join("") + "</div>" +
         (alertas.length > 3 ? '<button class="mostrar-feitas" data-acao="stk-ver-alertas">' + I.seta + (T.verAlertas ? "Mostrar só os 3 primeiros" : "Ver todos os " + alertas.length) + "</button>" : "") + "</section>";
     }
+    h += seccaoPorChegar(l);
     h += seccaoEncomendar(l);
     const cats = categorias();
     if (!T.cat || !cats.includes(T.cat)) T.cat = cats[0] || "";
@@ -142,7 +176,8 @@ export function criarStocks(ctx) {
       return '<div class="stk-card ' + nv.cls + (p.ativo ? "" : " inativo") + '"><button class="stk-card-t" data-acao="stk-abrir" data-id="' + p.id + '"><span class="stk-nome">' + esc(p.nome) + "</span>" +
         (q ? '<small class="muted">' + esc(p.categoria) + "</small>" : "") +
         '<span class="stk-qtd">' + (p.quantidade == null ? '<span class="muted">Por contar</span>' : '<b class="mono">' + fmt(p.quantidade) + "</b><small>" + esc(p.unidade) + "</small>") + "</span>" +
-        '<span class="stk-barra"><i style="width:' + nv.pct.toFixed(0) + '%"></i></span><small class="stk-min">' + (p.minimo == null ? "Sem mínimo definido" : "Mínimo " + fmt(p.minimo)) + (emAlerta(p) ? ' · <b class="at">a repor</b>' : "") + "</small></button>" +
+        '<span class="stk-barra"><i style="width:' + nv.pct.toFixed(0) + '%"></i></span><small class="stk-min">' + (p.minimo == null ? "Sem mínimo definido" : "Mínimo " + fmt(p.minimo)) + (emAlerta(p) ? ' · <b class="at">a repor</b>' : "") + "</small>" +
+        (porChegar(p.id) ? '<small class="stk-vem">+' + fmt(porChegar(p.id)) + " por chegar · " + esc(diaCurto(aCaminho(p.id)[0].chega_em)) + "</small>" : "") + "</button>" +
         '<span class="stk-bts"><button class="stk-b" data-acao="stk-menos" data-id="' + p.id + '" aria-label="Retirar 1 de ' + esc(p.nome) + '"' + (p.quantidade ? "" : " disabled") + '>−1</button><button class="stk-b" data-acao="stk-mais" data-id="' + p.id + '" aria-label="Dar entrada de 1 de ' + esc(p.nome) + '">+1</button></span></div>';
     }).join("") + "</div>";
     return h;
@@ -265,7 +300,9 @@ export function criarStocks(ctx) {
     let h = topo;
     if (T.confirmar) h += '<div class="aviso erro aviso-acao"><span>Eliminar «' + esc(p.nome) + "» e todo o histórico? Se só deixou de se vender, desativa-o.</span><span class=\"acts\"><button class=\"btn sec\" data-acao=\"stk-apagar-nao\">Manter</button><button class=\"btn perigo\" data-acao=\"stk-apagar-sim\">Eliminar</button></span></div>";
     h += '<label class="sr" for="sk-nome">Nome</label><textarea id="sk-nome" class="p-titulo" rows="1">' + esc(p.nome) + "</textarea>";
-    h += '<div class="stk-p-qtd ' + nv.cls + '"><div><span class="eyebrow neutro">Em stock</span><b class="mono">' + (p.quantidade == null ? "—" : fmt(p.quantidade)) + "</b><small>" + (p.quantidade == null ? "Por contar" : esc(p.unidade)) + "</small></div>" +
+    const vem = porChegar(p.id);
+    h += '<div class="stk-p-qtd ' + nv.cls + '"><div><span class="eyebrow neutro">Em stock</span><b class="mono">' + (p.quantidade == null ? "—" : fmt(p.quantidade)) + "</b><small>" + (p.quantidade == null ? "Por contar" : esc(p.unidade)) + "</small>" +
+      (vem ? '<span class="stk-vem">+' + fmt(vem) + " por chegar</span>" : "") + "</div>" +
       '<span class="stk-barra"><i style="width:' + nv.pct.toFixed(0) + '%"></i></span>' + (emAlerta(p) ? '<p class="stk-p-al">' + (p.alerta === "ignorado" ? "Abaixo do mínimo · avisos de hora a hora (ignorado por " + esc((nomeDe(p.ignorado_por) || "alguém").split(" ")[0]) + ")" : "Abaixo do mínimo · a Logística está a ser avisada de 15 em 15 minutos") + "</p>" : "") + "</div>";
     const modos = [["saida", "Retirar"], ["entrada", "Dar entrada"], ["acerto", "Acertar contagem"]].concat(emAlerta(p) ? [["reposto", "Reposto"]] : []);
     h += '<section class="p-sec"><div class="seg seg-stk" role="group" aria-label="Movimento">' + modos.map(([k, r]) => '<button data-acao="stk-modo" data-v="' + k + '" aria-pressed="' + (modo === k) + '">' + r + "</button>").join("") + "</div>" +
@@ -285,10 +322,48 @@ export function criarStocks(ctx) {
       h += '<p class="stk-prev">' + (!x ? "Conta o stock para a Central prever quando encomendar." : x.semProcura ? (x.fonte === "vendas" ? "Sem vendas no Multixop nos últimos 90 dias." : "Sem retiradas nos últimos 90 dias. Liga-o ao produto do Multixop para contar as vendas.") :
         "Sai cerca de " + fmt(Math.round(x.porMes)) + " " + esc(p.unidade) + " por mês (" + (x.fonte === "vendas" ? "vendas no Multixop" : "retiradas no Stocks") + "). Dá para " + fmt(x.dias) + " dias; com " + fmt(x.prazo) + " dias de fabrico, " + esc(quando(x.folga)) + (x.nivel !== "ok" ? ": sugerimos " + fmt(x.sugerido) + " " + esc(p.unidade).replace(/\.$/, "") + "." : ".")) + "</p>";
     }
+    if (T.temEnc) h += seccaoEncPainel(p);
     const mv = T.movs.filter((m) => m.produto_id === p.id).slice(0, 15);
     h += '<section class="p-sec"><h3>Últimos movimentos</h3>' + (mv.length ? '<div class="feed">' + mv.map((m) => linhaMov(m, false).replace('<span class="q">', '<span class="q">' + esc(haQuanto(m.criado_em)) + " · ")).join("") + "</div>" : '<p class="muted">Ainda sem movimentos.</p>') + "</section>";
     return mold(h);
   }
+  // Painel do produto: encomendas a caminho (chegou, chegou só parte, mudar a data, cancelar) e registar uma nova
+  function seccaoEncPainel(p) {
+    const lista = aCaminho(p.id), x = previsao(p), ed = T.encEditar;
+    let h = '<section class="p-sec" id="stk-sec-enc"><h3>Por chegar' + (lista.length ? ' <span class="mono muted">' + fmt(porChegar(p.id)) + " " + esc(p.unidade) + "</span>" : "") + "</h3>";
+    if (lista.length) h += '<div class="stk-enc-lista">' + lista.map((e) => '<div class="stk-enc-l' + (atrasada(e) ? " atraso" : "") + '"><div class="stk-enc-i"><b class="mono">+' + fmt(e.quantidade) + "</b><span>" + esc(quandoChega(e)) + "<small>" +
+        [e.fornecedor, "pedido a " + diaCurto(e.pedida_em) + " por " + (nomeDe(e.criado_por) || "—").split(" ")[0], e.recebida_qtd ? fmt(e.recebida_qtd) + " já recebidas" : "", e.nota].filter(Boolean).map(esc).join(" · ") + "</small></span></div>" +
+        (ed === e.id ? '<div class="stk-enc-ed"><label class="sr" for="se-qtd-' + e.id + '">Quantidade que chegou</label><input id="se-qtd-' + e.id + '" type="number" inputmode="numeric" min="1" max="' + e.quantidade + '" step="1" value="' + e.quantidade + '">' +
+          '<button class="btn pri" data-acao="stk-chegou-parte" data-enc="' + e.id + '">Dar entrada</button>' +
+          '<label class="sr" for="se-data-' + e.id + '">Nova data prevista</label><input id="se-data-' + e.id + '" type="date" value="' + esc(e.chega_em) + '" min="' + hojeYmd() + '">' +
+          '<button class="btn sec" data-acao="stk-enc-data" data-enc="' + e.id + '">Mudar data</button>' +
+          '<button class="btn perigo" data-acao="stk-enc-cancelar" data-enc="' + e.id + '">Cancelar encomenda</button><button class="ib" data-acao="stk-enc-fechar" aria-label="Fechar">' + I.x + "</button></div>"
+          : '<span class="acts"><button class="btn pri" data-acao="stk-chegou" data-enc="' + e.id + '">Chegou tudo</button><button class="btn sec" data-acao="stk-enc-mais" data-enc="' + e.id + '">Outras opções</button></span>') + "</div>").join("") + "</div>";
+    const sug = x && !x.semProcura && x.nivel !== "ok" ? x.sugerido : "";
+    h += '<form class="form stk-enc-form" id="form-stk-enc" novalidate><p class="stk-prev">' + (lista.length ? "Encomendaste mais? Regista aqui." : "Encomendaste ao fornecedor? Regista aqui: fica «por chegar» e só entra no stock quando chegar.") + "</p>" +
+      '<div class="campos-3"><div class="campo"><label for="se-qtd">Quantidade encomendada</label><input id="se-qtd" type="number" inputmode="numeric" min="1" step="1" value="' + sug + '" placeholder="' + (sug ? "" : "Ex.: 100") + '"></div>' +
+      '<div class="campo"><label for="se-chega">Chega a</label><input id="se-chega" type="date" min="' + hojeYmd() + '" value="' + chegaPadrao(p) + '"><small class="dica">Prazo de entrega: ' + fmt(prazoDe(p)) + " dias</small></div>" +
+      '<div class="campo"><label for="se-forn">Fornecedor (opcional)</label><input id="se-forn" maxlength="120" placeholder="Ex.: laboratório"></div></div>' +
+      '<div class="acts"><button class="btn pri" type="submit">Registar encomenda</button></div></form></section>';
+    return h;
+  }
+  async function acaoEnc(fn, msg) {
+    try { const r = await fn(); if (r.estado === "a_caminho") T.enc[r.id] = r; else delete T.enc[r.id]; T.encEditar = null; render(); if (S.aberto?.tipo === "stock") renderPainel(true); if (msg) toast(msg(r)); return r; }
+    catch (e) { falha(e); return null; }
+  }
+  const chegou = (id, qtd) => { const e = T.enc[id], p = e && T.produtos[e.produto_id]; if (!e) return;
+    acaoEnc(() => api.stk.receberEncomenda(id, qtd), (r) => "Entrada: " + fmt(qtd ?? e.quantidade) + " " + (p?.unidade || "un.") + " · " + (p?.nome || "") + (r.estado === "a_caminho" ? ". Faltam " + fmt(r.quantidade) + " por chegar." : ""))
+      .then((r) => { if (r) atualizarEmSilencio(); }); };
+  // depois de receber, o stock e os movimentos mudaram no servidor: vai buscá-los sem mostrar o ecrã a carregar
+  async function atualizarEmSilencio() {
+    try {
+      const d = await api.stk.carregar();
+      T.produtos = Object.fromEntries(d.produtos.map((p) => [p.id, p])); T.movs = d.movimentos;
+      T.enc = Object.fromEntries((d.encomendas || []).map((e) => [e.id, e]));
+      agendarRender(); if (S.aberto?.tipo === "stock") renderPainel();
+    } catch { /* o tempo real acaba por atualizar */ }
+  }
+
   // lista de produtos do Multixop para ligar (carrega uma vez, quando se abre um produto)
   function selMultixop(p) {
     if (!T.catMx && !T.aCarregarMx) {
@@ -329,7 +404,19 @@ export function criarStocks(ctx) {
       case "stk-tab": T.tab = el.dataset.tab; if (S.rota === "stocks" && S.param) location.hash = "stocks"; else render(); return true;
       case "stk-cat": T.cat = el.dataset.v; render(); return true;
       case "stk-ver-alertas": T.verAlertas = !T.verAlertas; render(); return true;
-      case "stk-abrir": T.modo = "saida"; T.confirmar = false; T.rasc = null; abrir({ tipo: "stock", id }); return true;
+      case "stk-ver-chegar": T.verChegar = !T.verChegar; render(); return true;
+      case "stk-encomendar": T.modo = "saida"; T.confirmar = false; T.rasc = null; T.encEditar = null; abrir({ tipo: "stock", id }); setTimeout(() => { $("#stk-sec-enc")?.scrollIntoView({ block: "start", behavior: "smooth" }); $("#se-qtd")?.focus(); }, 60); return true;
+      case "stk-chegou": chegou(el.dataset.enc, null); return true;
+      case "stk-enc-mais": T.encEditar = el.dataset.enc; renderPainel(true); setTimeout(() => $("#se-qtd-" + el.dataset.enc)?.select(), 0); return true;
+      case "stk-enc-fechar": T.encEditar = null; renderPainel(true); return true;
+      case "stk-chegou-parte": { const eid = el.dataset.enc, e = T.enc[eid], q = Math.round(Number($("#se-qtd-" + eid)?.value));
+        if (!e || !(q > 0)) { toast("Indica quantas unidades chegaram.", true); return true; }
+        if (q > e.quantidade) { toast("Só estão " + fmt(e.quantidade) + " por chegar nesta encomenda. Se chegaram mais, regista o resto em «Dar entrada».", true); return true; }
+        chegou(eid, q); return true; }
+      case "stk-enc-data": { const eid = el.dataset.enc, v = $("#se-data-" + eid)?.value; if (!v) { toast("Escolhe a nova data.", true); return true; }
+        acaoEnc(() => api.stk.mudarEncomenda(eid, null, v), () => "Nova data prevista: " + diaCurto(v)); return true; }
+      case "stk-enc-cancelar": acaoEnc(() => api.stk.cancelarEncomenda(el.dataset.enc), () => "Encomenda cancelada: deixa de estar por chegar."); return true;
+      case "stk-abrir": T.modo = "saida"; T.confirmar = false; T.rasc = null; T.encEditar = null; abrir({ tipo: "stock", id }); return true;
       case "stk-repor": T.modo = "reposto"; T.confirmar = false; T.rasc = null; abrir({ tipo: "stock", id, modo: "reposto" }); setTimeout(() => $("#sk-qtd")?.select(), 50); return true;
       case "stk-menos": mover(id, "saida", 1, ""); return true;
       case "stk-mais": mover(id, "entrada", 1, ""); return true;
@@ -397,6 +484,14 @@ export function criarStocks(ctx) {
       if (r) { T.rasc = null; T.modo = "saida"; if (S.aberto) S.aberto = { ...S.aberto, modo: "saida" }; renderPainel(true); }
       return true;
     }
+    if (f.id === "form-stk-enc") {
+      const id = S.aberto?.id, qtd = Math.round(Number($("#se-qtd").value)), chega = $("#se-chega").value;
+      if (!(qtd > 0)) { toast("Indica quantas unidades encomendaste.", true); $("#se-qtd").focus(); return true; }
+      if (chega && chega < hojeYmd()) { toast("A data de chegada não pode ser no passado.", true); $("#se-chega").focus(); return true; }
+      const p = T.produtos[id];
+      await acaoEnc(() => api.stk.encomendar(id, qtd, chega, $("#se-forn").value.trim(), ""), (r) => "Por chegar: " + fmt(r.quantidade) + " " + (p?.unidade || "un.") + " · " + diaCurto(r.chega_em));
+      return true;
+    }
     if (f.id === "form-stk-novo") {
       const nome = $("#sn-nome").value.trim(); if (!nome) { toast("Dá um nome ao produto.", true); $("#sn-nome").focus(); return true; }
       const num = (s) => ($(s).value === "" ? null : Math.max(0, Math.round(+$(s).value)));
@@ -412,7 +507,7 @@ export function criarStocks(ctx) {
     }
     return false;
   }
-  function reiniciar() { if (desligar) { desligar(); desligar = null; } Object.assign(T, { estado: "por-carregar", produtos: {}, movs: [], config: null, importacao: null, tab: "produtos", cat: "", q: "" }); }
+  function reiniciar() { if (desligar) { desligar(); desligar = null; } Object.assign(T, { estado: "por-carregar", produtos: {}, movs: [], config: null, importacao: null, tab: "produtos", cat: "", q: "", enc: {}, temEnc: false, encEditar: null }); }
 
   // Atualiza em silêncio (por exemplo, depois de uma encomenda mexer no stock)
   function recarregar() { if (T.estado !== "pronto") return; T.estado = "por-carregar"; carregar(); }

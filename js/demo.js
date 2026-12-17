@@ -1409,7 +1409,32 @@ export function criarDemo() {
           const procura = d.produtos.map((p) => ({ produto_id: p.id, dias: 90,
             vendido: p.codigo_multixop ? vendas.filter((v) => v.produto_codigo === p.codigo_multixop && Date.parse(v.data) > desde).reduce((s, v) => s + (v.tipo === "NC" ? -Math.abs(+v.qtd) : +v.qtd), 0) : 0,
             saidas: d.movimentos.filter((m) => m.produto_id === p.id && m.tipo === "saida" && Date.parse(m.criado_em) > desde).reduce((s, m) => s + m.quantidade, 0) }));
-          return structuredClone({ produtos: d.produtos, movimentos: d.movimentos.slice(0, 300), config: d.config, procura });
+          d.encomendas ??= [];
+          return structuredClone({ produtos: d.produtos, movimentos: d.movimentos.slice(0, 300), config: d.config, procura, encomendas: d.encomendas.filter((e) => e.estado === "a_caminho") });
+        },
+        // encomendas ao fornecedor por chegar (igual ao script 64)
+        async encomendar(id, qtd, chega, fornecedor, nota) {
+          ler(); if (!pode()) throw new Error("Sem acesso aos stocks.");
+          const p = d.produtos.find((x) => x.id === id); if (!p) throw new Error("Produto não encontrado.");
+          qtd = Math.round(Number(qtd)); if (!(qtd > 0)) throw new Error("Indica quantas unidades foram encomendadas.");
+          const prazo = p.prazo_fabrico_dias ?? d.config.prazo_fabrico ?? 30;
+          const e = { id: "se-" + uid(), produto_id: id, quantidade: qtd, pedida_em: agora().slice(0, 10), chega_em: chega || new Date(Date.now() + prazo * 864e5).toISOString().slice(0, 10), fornecedor: fornecedor || "", nota: nota || "", estado: "a_caminho", recebida_qtd: 0, criado_por: euId, criado_em: agora() };
+          (d.encomendas ??= []).push(e); guardar(); return structuredClone(e);
+        },
+        async mudarEncomenda(id, qtd, chega) {
+          ler(); const e = (d.encomendas || []).find((x) => x.id === id && x.estado === "a_caminho"); if (!e) throw new Error("Esta encomenda já foi fechada.");
+          if (qtd != null) { if (!(qtd > 0)) throw new Error("Indica uma quantidade válida."); e.quantidade = qtd; } if (chega) e.chega_em = chega; guardar(); return structuredClone(e);
+        },
+        async receberEncomenda(id, qtd) {
+          ler(); const e = (d.encomendas || []).find((x) => x.id === id && x.estado === "a_caminho"); if (!e) throw new Error("Esta encomenda já foi fechada.");
+          const q = qtd ?? e.quantidade; if (!(q > 0)) throw new Error("Indica quantas unidades chegaram.");
+          await this.movimento(e.produto_id, "entrada", q, "Encomenda recebida" + (e.fornecedor ? " · " + e.fornecedor : ""));
+          if (q < e.quantidade) { e.quantidade -= q; e.recebida_qtd += q; } else Object.assign(e, { estado: "recebida", recebida_qtd: e.recebida_qtd + q, fechada_por: euId, fechada_em: agora() });
+          guardar(); return structuredClone(e);
+        },
+        async cancelarEncomenda(id) {
+          ler(); const e = (d.encomendas || []).find((x) => x.id === id && x.estado === "a_caminho"); if (!e) throw new Error("Esta encomenda já não está a caminho.");
+          Object.assign(e, { estado: "cancelada", fechada_por: euId, fechada_em: agora() }); guardar(); return structuredClone(e);
         },
         async catalogoMultixop() {
           let c = null; try { c = JSON.parse(localStorage.getItem("central26-demo-crm-v1") || "null"); } catch { c = null; }

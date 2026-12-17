@@ -470,6 +470,19 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - **Quem lê:** a direção e as pessoas escolhidas em Eventos → Definições → «Quem lê os bilhetes à porta». Os códigos e os tokens nunca se leem diretamente das tabelas, só pelas funções.
 - Teste de permissões: `supabase/testes/50.test.sql`. Esperado: barb eventos=0, entrada e codigo_lido recusados; porteiro eventos=1, 1a=ok, 2a=ja_entrou, falso=invalido; gestor anular=anulada, update_direto=recusado; anon tabela e entrada recusadas.
 
+### 3z-t. Registo de erros (Sentry) (v1.58)
+`js/erros.js` carrega-se antes da app e só liga quando `SENTRY_DSN` está preenchido em `js/config.js` (vazio = desligado). Fica desligado no modo de demonstração e em `localhost`.
+- **Biblioteca:** `vendor/sentry-11.23.0.min.js`, construída a partir de `@sentry/browser` 11.23.0 (licença MIT em `vendor/sentry-LICENSE.txt`). É servida pela própria Central e carregada depois de a página abrir.
+- **Privacidade:**
+  - a pessoa vai só pelo identificador interno (uuid) e pelo papel;
+  - emails, telefones e códigos de bilhete são trocados por marcadores;
+  - os endereços seguem sem `?…`;
+  - não se enviam as mensagens da consola;
+  - sem gravação de ecrã nem medição de desempenho.
+- **Ruído ignorado:** falhas de rede, extensões do navegador e pedidos cancelados.
+- **Versão:** `release` = `central26@<VERSAO>`. O ambiente é `github-pages` no endereço antigo e `producao` no próprio.
+- **CSP:** `connect-src` aceita os endereços de receção do Sentry (`*.ingest.sentry.io`, `.de.` e `.us.`).
+
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.
 2. Na app: **Seguros e viaturas** → **Viaturas** → **Nova viatura** (com as datas que já souberes) e **Prazos** → **Novo prazo** para os seguros da empresa (multirriscos, acidentes de trabalho…).

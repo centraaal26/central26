@@ -43,6 +43,7 @@ import { criarPesquisa } from "./pesquisa.js";
 import { criarAssistente, pedidoPublicacao, pedidoTarefa } from "./assistente.js";
 import { carregarXlsx } from "./xlsx.js";
 import { VERSAO } from "./config.js";
+import { identificar } from "./erros.js";
 import { aoEvento, estadoRede, aparelhoPartilhado, definirPartilhado } from "./offline.js";
 import { criarFiabilidade, TIPO_TABELA } from "./fiabilidade.js";
 
@@ -262,7 +263,7 @@ async function arrancar() {
 
 function limparDados() {
   if (desligar) { desligar(); desligar = null; }
-  CRM.reiniciar(); MC.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null;
+  CRM.reiniciar(); MC.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null; identificar(null);
   Object.assign(S, { user: null, eu: null, perfis: {}, deps: {}, tarefas: {}, notifs: [], atividade: [], config: {}, aberto: null, carregou: false });
 }
 
@@ -271,6 +272,7 @@ async function entrarNaApp(u) {
   const eu = await api.meuPerfil(u.id);
   if (!eu || !eu.ativo) { S.fase = "sem-perfil"; render(); return; }
   S.eu = eu;
+  identificar(eu);
   if (eu.mudar_password && api.modo !== "demo") { S.fase = "mudar-password"; render(); return; }
   // administradores: verificação em 2 passos (a base de dados também não lhes mostra nada sem ela)
   if (eGestor(eu) && (api.modo !== "demo" || api.demoMfa)) {

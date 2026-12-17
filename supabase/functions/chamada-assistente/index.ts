@@ -66,7 +66,8 @@ async function perguntar(modelo: string, sistema: string, texto: string, maxToke
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: modelo, max_tokens: maxTokens, system: sistema, messages: [{ role: "user", content: texto }] }),
+    // O Haiku 5.5 pensa por omissão e gastava os tokens todos antes de responder: aqui (sugestões em direto) não é preciso
+    body: JSON.stringify({ model: modelo, max_tokens: maxTokens, ...(/haiku/i.test(modelo) ? { thinking: { type: "disabled" } } : {}), system: sistema, messages: [{ role: "user", content: texto }] }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {

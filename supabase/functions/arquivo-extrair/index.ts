@@ -43,7 +43,9 @@ async function perguntar(modelo: string, texto: string) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: modelo, max_tokens: 500, system: SISTEMA, messages: [{ role: "user", content: texto }] }),
+    // O Haiku 5.5 pensa antes de responder, por omissão: o pensamento gastava os 500 tokens e não sobrava resposta
+    // («resposta inválida» em 2141 documentos a 17/12). Aqui não é preciso pensar: desligado no modelo rápido e margem no principal.
+    body: JSON.stringify({ model: modelo, max_tokens: /haiku/i.test(modelo) ? 800 : 4000, ...(/haiku/i.test(modelo) ? { thinking: { type: "disabled" } } : {}), system: SISTEMA, messages: [{ role: "user", content: texto }] }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -53,7 +55,7 @@ async function perguntar(modelo: string, texto: string) {
   }
   const t = (j.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
   const m = t.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("resposta inválida");
+  if (!m) throw new Error(j.stop_reason === "max_tokens" ? "resposta cortada (limite de tokens)" : "resposta inválida");
   return JSON.parse(m[0]);
 }
 

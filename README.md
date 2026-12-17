@@ -481,7 +481,8 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
   - sem gravação de ecrã nem medição de desempenho.
 - **Ruído ignorado:** falhas de rede, extensões do navegador e pedidos cancelados.
 - **Versão:** `release` = `central26@<VERSAO>`. O ambiente é `github-pages` no endereço antigo e `producao` no próprio.
-- **CSP:** `connect-src` aceita os endereços de receção do Sentry (`*.ingest.sentry.io`, `.de.` e `.us.`).
+- **Projeto:** `central26` na organização `ondina-maia`, com os dados na Europa (`de.sentry.io`). Só aceita erros vindos de `centraaal26.github.io` e `central26.online` (Allowed Domains), e os IPs são apagados.
+- **CSP:** `connect-src` aceita só o endereço de receção desse projeto (`o4512617190326272.ingest.de.sentry.io`). Se o DSN mudar, muda também aqui.
 
 ### 3o. Seguros e viaturas
 1. SQL Editor → **New query** → cola o conteúdo de `supabase/15-seguros-viaturas.sql` → **Run**.

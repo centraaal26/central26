@@ -1,0 +1,9 @@
+// Central 26 na Cloudflare (Workers com ficheiros estáticos): serve a pasta do repositório tal como está, sem compilação.
+// Os cabeçalhos de segurança vêm do ficheiro _headers. O que não deve ser servido está em .assetsignore.
+{
+  "name": "central26",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./"
+  }
+}

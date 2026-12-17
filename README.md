@@ -434,8 +434,8 @@ Automática para as contas do departamento Barbearias (nunca para a direção). 
 
 ### 3z-q. Mudança de endereço (endereço próprio)
 Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço próprio fecham as duas verificações de cabeçalhos do relatório de segurança (`_headers`: frame-ancestors, X-Frame-Options, nosniff, HSTS).
-1. **Alojamento:** Cloudflare Pages (gratuito) ligado a este repositório, sem passo de compilação e com a pasta raiz como saída. A ligação ao GitHub e a conta Cloudflare são autorizadas pela direção. O ficheiro `_headers` é lido automaticamente.
-2. **Endereço:** em Cloudflare Pages → Custom domains, juntar o subdomínio escolhido. No DNS do domínio (Hostinger), criar o registo CNAME indicado. Não é preciso mudar o DNS de sítio.
+1. **Alojamento:** Cloudflare Workers com ficheiros estáticos (gratuito), ligado a este repositório, sem compilação. A configuração está em `wrangler.jsonc` e o que não se publica (README, `supabase/`) em `.assetsignore`. O ficheiro `_headers` é lido automaticamente. A ligação ao GitHub e a conta Cloudflare são autorizadas pela direção.
+2. **Endereço:** `central26.online` (comprado na Hostinger, com os nameservers na Cloudflare). No Worker `central26` → Settings → Domains & Routes → Custom domain.
 3. **Supabase:**
    - Authentication → URL Configuration: Site URL e Redirect URLs com o endereço novo, mantendo o antigo enquanto houver quem o use;
    - segredo `APP_URL` com o endereço novo (links do relatório mensal e das notificações).

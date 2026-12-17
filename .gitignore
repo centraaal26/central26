@@ -4,3 +4,4 @@
 *.csv
 central26-dados*.json
 .DS_Store
+.wrangler

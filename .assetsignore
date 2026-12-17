@@ -1,0 +1,11 @@
+# Ficheiros do repositório que não fazem parte da Central publicada
+.git
+.github
+.assetsignore
+wrangler.jsonc
+README.md
+supabase
+node_modules
+.wrangler
+.gitignore
+.nojekyll

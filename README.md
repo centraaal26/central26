@@ -495,6 +495,7 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 
 - No Comercial, o seletor de marca tem **Grooms**, ao lado de TwentySix e 26 Tech. Mostra só as fichas marcadas como Grooms (os pedidos do site grooms.pt entram assim, pela função `grooms-pedido`) e abre na lista de leads.
 - Os leads da Grooms deixam de aparecer na vista TwentySix. Na ficha do cliente, a marca pode ser Grooms, e as tarefas criadas a partir dessas fichas ficam com a cor da Grooms.
+- Responsável de loja com acesso limitado (v1.61.1): continua a ter **Loja** no menu (stock, pedidos e leitura de caixa da sua loja) e a Rotina da loja em Regras e prémios; não vê o Assistente, a Agenda, a Equipa nem «Quem fez o quê». É assim que ficam as contas dos responsáveis das barbearias.
 - Encomendas: o preço da tabela aparece também quando o artigo é escolhido pelo nome do stock (ex.: «Mist · Cera 100 ml»), pelo código do MultiXop do produto (v1.60.1).
 
 ### 3z-u. Totais como na fatura e encomendas por chegar (v1.59)

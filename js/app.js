@@ -690,6 +690,7 @@ function vistaApp() {
     // conta com acesso limitado: só as tarefas, as mensagens e o módulo do departamento (barbeiros: os seus números)
     if (MDIA.visivel()) side += '<a href="#dia"' + atual("dia") + ">" + I.tesoura + '<span class="nm">O meu dia</span></a>';
     if (BAR.visivelNumeros()) side += '<a href="#numeros"' + atual("numeros") + ">" + I.grafico + '<span class="nm">Os meus números</span></a>';
+    if (LOJ.visivel() && LOJ.eResponsavel()) { const n = LOJ.contagem(); side += '<a href="#lojas"' + atual("lojas") + ">" + I.tesoura + '<span class="nm">Loja</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     REG.preparar(); if (REG.visivel()) side += '<a href="#regras"' + atual("regras") + ">" + I.nota + '<span class="nm">Regras e prémios</span></a>';
     EVT.preparar(); if (EVT.visivel()) side += '<a href="#eventos"' + atual("eventos") + ">" + I.bilhete + '<span class="nm">Eventos</span></a>';
     if (podeMarketing(S.eu)) { const n = MK.contagem(); side += '<a href="#marketing"' + (S.rota === "marketing" || S.rota === "publicacao" ? ' aria-current="page"' : "") + ">" + I.megafone + '<span class="nm">Marketing</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
@@ -744,7 +745,7 @@ function vistaApp() {
 
   let corpo;
   if (!S.carregou) corpo = esqueleto();
-  else if (restrito && !ROTAS_RESTRITO.includes(S.rota)) corpo = vistaInicioMembro();
+  else if (restrito && !ROTAS_RESTRITO.includes(S.rota) && !(S.rota === "lojas" && LOJ.eResponsavel())) corpo = vistaInicioMembro(); // o responsável de loja com acesso limitado mantém a sua loja
   else if (S.rota === "propostas") corpo = PROP.vista();
   else if (S.rota === "marca") corpo = vistaMarca(MARCA[S.param]);
   else if (S.rota === "minhas") corpo = vistaMinhas();

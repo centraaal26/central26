@@ -21,12 +21,12 @@ const PESSOAS = [
   ["p-wembley", "Tiago Ferreira", "Departamento Comercial", "comercial", "chefe"],
   ["p-rui", "Nuno Pires", "Departamento de Logística", "logistica", "chefe"],
   ["p-isaac", "Isaac Maia", "Departamento Tecnológico", "tecnologico", "admin"],
-  ["p-loja", "Responsável de Loja (exemplo)", "Responsável da loja", "operacional", "colaborador"],
+  ["p-loja", "Responsável de Loja (exemplo)", "Responsável da loja", "barbearias", "colaborador"],
   ["p-mkt", "Colaborador de Marketing (exemplo)", "Conteúdos e redes sociais", "marketing", "colaborador"],
   ["p-barbeiro", "Barbeiro (exemplo)", "Barbeiro", "barbearias", "colaborador"],
 ].map(([id, nome, cargo, departamento_id, papel]) => ({
   id, nome, cargo, departamento_id, papel, email: id.slice(2) + "@exemplo.pt", telefone: "", ativo: true, mudar_password: false, gere_agenda: id === "p-samuel",
-  restrito: id === "p-mkt", supervisor_id: id === "p-mkt" ? "p-goncalo" : null,
+  restrito: ["p-mkt", "p-loja", "p-barbeiro"].includes(id), // como nas contas reais das barbearias supervisor_id: id === "p-mkt" ? "p-goncalo" : null,
   criado_em: new Date(Date.now() - 30 * 864e5).toISOString(),
 }));
 

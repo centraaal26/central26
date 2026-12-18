@@ -1359,7 +1359,7 @@ export function criarDemo() {
         if (d) return d;
         try { d = JSON.parse(localStorage.getItem(K) || "null"); } catch { d = null; }
         if (!d) {
-          d = { produtos: CATALOGO_STK.map(([codigo, nome, categoria, ordem]) => ({ id: "s-" + codigo, codigo, nome, categoria, ordem, quantidade: exemplo[codigo]?.[0] ?? null, minimo: exemplo[codigo]?.[1] ?? null, unidade: "un.", ativo: true,
+          d = { produtos: CATALOGO_STK.map(([codigo, nome, categoria, ordem]) => ({ id: "s-" + codigo, codigo, nome, categoria, ordem, codigo_multixop: ({ "mist-100": "E01", "spark-100": "E02", "clay-100": "E03", "fog-100": "E04", "blaze-100": "E05" })[codigo] || null, quantidade: exemplo[codigo]?.[0] ?? null, minimo: exemplo[codigo]?.[1] ?? null, unidade: "un.", ativo: true,
             alerta: "ok", alerta_desde: null, ultimo_aviso: null, ignorado_por: null, atualizado_por: null, atualizado_em: agora() })), movimentos: [], config: { id: 1, avisar: [], hora_inicio: 8, hora_fim: 21 } };
           d.produtos.forEach(estado);
         }

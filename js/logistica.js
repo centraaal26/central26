@@ -561,11 +561,19 @@ export function criarLogistica(ctx) {
     return { itens: n.itens.filter((i) => i.preco != null && String(i.descricao || "").trim()).map((i) => ({ codigo: i.codigo || null, qtd: Math.max(0, +i.qtd || 0), preco: +i.preco })),
       escalao: n.escalao || "base", parceria: par, desc_embaixador: v ? v.pctPar(par) : 0, iva: v ? +v.cfg().iva : 23, cliente_id: cid || null };
   }
+  // código do artigo na tabela de preços: pelo nome da tabela («MIST») ou, se o artigo veio da lista do stock
+  // («Mist · Cera 100 ml»), pelo código do MultiXop desse produto do stock (pedido do Wembley, 18/12)
+  function codigoArtigo(desc) {
+    const v = vendaPf(); if (!v || !String(desc || "").trim()) return null;
+    const c = v.codigoDe(desc); if (c) return c;
+    const pid = ligarProduto(desc), cm = pid && S.stk?.produtos?.[pid]?.codigo_multixop;
+    return cm && v.precoDe(String(cm), "base") != null ? String(cm) : null;
+  }
   function precoTabela(n, it) { const v = vendaPf(); return v && it.codigo ? v.precoDe(it.codigo, n.escalao || "base") : null; }
   // volta a ir buscar os preços da tabela (quando muda o escalão ou o artigo), sem mexer nos que foram escritos à mão
   function aplicarPrecos(n) {
     const v = vendaPf(); if (!v) return;
-    for (const it of n.itens) { it.codigo = v.codigoDe(it.descricao) || null; if (!it.mudado) it.preco = precoTabela(n, it); }
+    for (const it of n.itens) { it.codigo = codigoArtigo(it.descricao); if (!it.mudado) it.preco = precoTabela(n, it); }
   }
   function htmlResumoNova(n) {
     const v = vendaPf(); if (!v) return "";
@@ -940,7 +948,7 @@ export function criarLogistica(ctx) {
       if (campo === "preco") { it.preco = lerPreco(t.value); it.mudado = t.value.trim() !== ""; if (!it.mudado) it.preco = precoTabela(n, it); }
       else it[campo] = t.value;
       if (campo === "descricao" && !t.dataset.oferta) {
-        const v = vendaPf(); it.codigo = v ? v.codigoDe(t.value) || null : null;
+        it.codigo = codigoArtigo(t.value);
         if (!it.mudado) { it.preco = precoTabela(n, it); const pi = document.getElementById("ni-p-" + it.id); if (pi) pi.value = numIn(it.preco); }
       }
       atualizarResumo(it);

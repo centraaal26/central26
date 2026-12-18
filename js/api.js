@@ -175,6 +175,8 @@ export function criarApi() {
     },
     // Gestão da equipa pelas funções SQL do script 02; se ainda não existirem, tenta a função de servidor antiga
     crm: {
+      // Tarefa semanal «Clientes a contactar» (script 65; só a direção). Devolve o id da tarefa (a mesma se já existir) ou null
+      async semanaAgora() { return ok(await sb.rpc("crm_semana_agora")); },
       // Método Mackay 66: clientes a abordar hoje (escolhidos e preparados pela função «crm-abordar») e o perfil de cada cliente
       abordagens: {
         async hoje() { return invocar("crm-abordar", { acao: "hoje" }); },

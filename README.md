@@ -484,6 +484,13 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - **Projeto:** `central26` na organização `ondina-maia`, com os dados na Europa (`de.sentry.io`). Só aceita erros vindos de `centraaal26.github.io` e `central26.online` (Allowed Domains), e os IPs são apagados.
 - **CSP:** `connect-src` aceita só o endereço de receção desse projeto (`o4512617190326272.ingest.de.sentry.io`). Se o DSN mudar, muda também aqui.
 
+### 3z-v. Tarefa semanal «Clientes a contactar» (v1.60, script 65)
+- **Comercial → Análise → A contactar**: a direção escolhe para quem vai a tarefa semanal. Começa desligada; enquanto ninguém for escolhido, não se cria nada.
+- Todas as segundas às 08:35 (UTC), `crm_semana_criar()` cria uma tarefa «Clientes a contactar · semana de DD/MM», com prazo na sexta e uma lista com os 10 clientes que mais valem (`crm_semana_n`, 5 a 20).
+- As regras são as mesmas da lista «A contactar»: primeiro quem compra com regularidade e já passou 1,5 vezes o seu ritmo, depois os outros ao fim do prazo da reposição. Fica de fora quem foi contactado depois da última compra, nos últimos 30 dias. Conta só a TwentySix (sem tech nem equipamento).
+- Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
+- Teste: `supabase/testes/65.test.sql`.
+
 ### 3z-u. Totais como na fatura e encomendas por chegar (v1.59)
 - **Totais iguais aos do MultiXop** (`supabase/63-totais-como-fatura.sql` e `js/proformas.js`, `linhaFatura`). O MultiXop parte do preço com IVA arredondado ao cêntimo (9,97 → 12,26). Cada linha é a quantidade vezes esse preço; os descontos aplicam-se à linha com IVA, arredondada ao cêntimo; o valor sem IVA de cada linha sai dividindo pelo IVA. A soma das linhas dá o total.
   - Exemplo real: 17 ceras a 9,97 € davam 208,47 € na Central e 208,42 € na fatura. Agora dão 208,42 € (169,44 € + 38,98 € de IVA).

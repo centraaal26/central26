@@ -675,6 +675,7 @@ export function criarDemo() {
             return structuredClone({ clientes: cl, contactos: d.contactos.filter((x) => ids.has(x.cliente_id)) });
           },
         },
+        async semanaAgora() { throw new Error("No modo de demonstração a tarefa semanal não é criada."); },
         async carregar() { const d = ler(); return structuredClone({ clientes: d.clientes, produtos: d.produtos, vendas: d.vendas, contactos: d.contactos, importacoes: d.importacoes, custos: d.custos || [] }); },
         async custo(codigo, valor) {
           const d = ler(); if (!eGestor(eu())) throw new Error("Só a direção muda o custo dos produtos.");

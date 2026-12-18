@@ -153,6 +153,15 @@ export function criarCrm(ctx) {
   }
   const linkWa = (c, st) => { const n = numeroWa(c); return n ? "https://wa.me/" + n + "?text=" + encodeURIComponent(msgRepor(c, st)) : ""; };
   const waAbertos = new Set();
+  // tarefa semanal «Clientes a contactar» (script 65): a direção escolhe para quem vai, todas as segundas
+  const semanaResp = () => { const v = S.config?.crm_semana_resp || ""; return S.perfis?.[v] ? v : ""; };
+  function semanaHtml() {
+    const resp = semanaResp(), pessoas = ativos().filter((p) => podeCrm(p) || p.id === resp);
+    return '<div class="crm-repor crm-semana"><label for="crm-semana-resp">Tarefa semanal: todas as segundas, os 10 que valem mais vão para</label>' +
+      '<select id="crm-semana-resp" class="inp mini"><option value="">Ninguém (desligada)</option>' +
+      pessoas.map((p) => '<option value="' + p.id + '"' + (p.id === resp ? " selected" : "") + ">" + esc(p.nome) + "</option>").join("") + "</select>" +
+      (resp ? '<button class="btn sec" data-acao="crm-semana-agora">' + I.plus + "Criar a desta semana</button>" : "") + "</div>";
+  }
   function calc(m = C.marca) {
     if (caches[m] && caches[m].versao === C.versao) return caches[m];
     const porCod = new Map();
@@ -446,6 +455,7 @@ export function criarCrm(ctx) {
     h += '<div class="duas"><section class="cartao-sec"><h3>A contactar <span class="mono" style="color:var(--faint);font-weight:400">' + contactar.length + "</span></h3>" +
       "<p>Quem encomenda com regularidade e já passou 1,5 vezes o seu ritmo, e todos os outros clientes ao fim de <b>" + dr + " dias</b> sem comprar (reposição). Primeiro os que valem mais. Quem foi contactado depois da última compra sai da lista durante 30 dias.</p>" +
       (eGestor(S.eu) ? '<label class="crm-repor" for="crm-dias-repor">Prazo da reposição <input id="crm-dias-repor" class="inp mini n" type="number" min="15" max="365" step="1" value="' + dr + '"> dias</label>' : "") +
+      (eGestor(S.eu) ? semanaHtml() : "") +
       (eGestor(S.eu) ? '<details class="crm-msg"><summary>Mensagem do WhatsApp</summary><label class="sr" for="crm-msg-repor">Mensagem de reposição</label><textarea id="crm-msg-repor" class="inp" rows="3">' + esc((S.config?.crm_msg_reposicao || "").trim() || MSG_REPOR) + "</textarea>" +
         '<small class="muted">Na mensagem, {eu} passa a ser o nome de quem envia, {marca} a TwentySix ou a 26 Tech, {semanas} as semanas desde a última encomenda e {produtos} os dois produtos que o cliente mais compra. Apaga o texto todo para voltar à mensagem de origem.</small></details>' : "") +
       (contactar.length ? '<div class="lista-crm">' + contactar.slice(0, MAX).map((c) => { const s = statsDe(c), wa = linkWa(c, statsDe(c, "todas") || s);
@@ -754,6 +764,11 @@ export function criarCrm(ctx) {
           .catch(falha);
         return true;
       }
+      case "crm-semana-agora": {
+        if (!eGestor(S.eu)) return true;
+        api.crm.semanaAgora().then((tid) => toast(tid ? "Tarefa da semana pronta para " + (nomeDe(semanaResp()) || "o responsável") : "Ninguém a contactar esta semana", !tid)).catch(falha);
+        return true;
+      }
       case "crm-tarefa": {
         const c = C.clientes[id]; if (!c) return true;
         const s = statsDe(c, "todas");
@@ -777,6 +792,14 @@ export function criarCrm(ctx) {
       S.config = { ...(S.config || {}), crm_msg_reposicao: guardar };
       api.definirConfig("crm_msg_reposicao", guardar).then(() => toast(guardar ? "Mensagem guardada" : "Mensagem de origem reposta")).catch(falha);
       render(); return true;
+    }
+    if (t.id === "crm-semana-resp" && eGestor(S.eu)) {
+      const v = t.value, antes = S.config?.crm_semana_resp || "";
+      S.config = { ...(S.config || {}), crm_semana_resp: v }; render();
+      api.definirConfig("crm_semana_resp", v)
+        .then(() => toast(v ? "Todas as segundas, a tarefa vai para " + (nomeDe(v) || "a pessoa escolhida") : "Tarefa semanal desligada"))
+        .catch((e2) => { S.config.crm_semana_resp = antes; render(); falha(e2); });
+      return true;
     }
     if (t.id === "crm-dias-repor" && eGestor(S.eu)) {
       const n = parseInt(t.value, 10);

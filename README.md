@@ -491,6 +491,12 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-w. Grooms no Comercial (v1.61)
+
+- No Comercial, o seletor de marca tem **Grooms**, ao lado de TwentySix e 26 Tech. Mostra só as fichas marcadas como Grooms (os pedidos do site grooms.pt entram assim, pela função `grooms-pedido`) e abre na lista de leads.
+- Os leads da Grooms deixam de aparecer na vista TwentySix. Na ficha do cliente, a marca pode ser Grooms, e as tarefas criadas a partir dessas fichas ficam com a cor da Grooms.
+- Encomendas: o preço da tabela aparece também quando o artigo é escolhido pelo nome do stock (ex.: «Mist · Cera 100 ml»), pelo código do MultiXop do produto (v1.60.1).
+
 ### 3z-u. Totais como na fatura e encomendas por chegar (v1.59)
 - **Totais iguais aos do MultiXop** (`supabase/63-totais-como-fatura.sql` e `js/proformas.js`, `linhaFatura`). O MultiXop parte do preço com IVA arredondado ao cêntimo (9,97 → 12,26). Cada linha é a quantidade vezes esse preço; os descontos aplicam-se à linha com IVA, arredondada ao cêntimo; o valor sem IVA de cada linha sai dividindo pelo IVA. A soma das linhas dá o total.
   - Exemplo real: 17 ceras a 9,97 € davam 208,47 € na Central e 208,42 € na fatura. Agora dão 208,42 € (169,44 € + 38,98 € de IVA).

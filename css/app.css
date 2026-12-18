@@ -2337,6 +2337,7 @@ body.protegida img{-webkit-user-drag:none}
 .crm-marcas button[data-marca-cor] i{display:block}
 .crm-marcas button[data-marca-cor="twentysix"] i{background:var(--c-twentysix,#8a6a2f)}
 .crm-marcas button[data-marca-cor="tech"] i{background:var(--c-tech,#3f6fa8)}
+.crm-marcas button[data-marca-cor="grooms"] i{background:var(--c-grooms)}
 .crm-marcas button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 
 /* Abordar hoje: 26 Tech e procura de clínicas */

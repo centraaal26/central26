@@ -130,7 +130,7 @@ export function criarCrm(ctx) {
   /* ---------- cálculos ---------- */
   // TwentySix e 26 Tech: as vendas da 26 Tech são as dos produtos da linha «tech»; o resto é da TwentySix
   const eTech = (v) => C.produtos[v.produto_codigo]?.linha === "tech";
-  const vendasDe = (m = C.marca) => (m === "tech" ? C.vendas.filter(eTech) : m === "twentysix" ? C.vendas.filter((v) => !eTech(v)) : C.vendas);
+  const vendasDe = (m = C.marca) => (m === "grooms" ? [] : m === "tech" ? C.vendas.filter(eTech) : m === "twentysix" ? C.vendas.filter((v) => !eTech(v)) : C.vendas);
   const caches = {};
   // prazo da reposição (dias sem comprar), definido pela direção; por omissão 45 (o ritmo típico de quem repete é de 47 dias)
   const diasRepor = () => { const n = parseInt(S.config?.crm_dias_repor, 10); return n >= 15 && n <= 365 ? n : 45; };
@@ -148,7 +148,7 @@ export function criarCrm(ctx) {
     const prods = top.join(" e ");
     let t = (S.config?.crm_msg_reposicao || "").trim() || MSG_REPOR;
     if (!prods) t = t.replace(/\s*\(\{produtos\}\)/g, "").replace(/\s*\{produtos\}/g, "");
-    return t.replace(/\{eu\}/g, (S.eu?.nome || "").split(" ")[0]).replace(/\{marca\}/g, c.marca === "tech" || (st?.tech && !top.length) ? "26 Tech" : "TwentySix")
+    return t.replace(/\{eu\}/g, (S.eu?.nome || "").split(" ")[0]).replace(/\{marca\}/g, c.marca === "grooms" ? "Grooms" : c.marca === "tech" || (st?.tech && !top.length) ? "26 Tech" : "TwentySix")
       .replace(/\{semanas\}/g, String(Math.max(1, Math.round((st?.dias || 0) / 7)))).replace(/\{produtos\}/g, prods).replace(/\{cliente\}/g, c.nome);
   }
   const linkWa = (c, st) => { const n = numeroWa(c); return n ? "https://wa.me/" + n + "?text=" + encodeURIComponent(msgRepor(c, st)) : ""; };
@@ -210,6 +210,8 @@ export function criarCrm(ctx) {
   // Na vista de uma marca: os clientes que lhe compraram e os leads dessa marca (os leads sem marca são da TwentySix)
   function daMarca(c) {
     if (C.marca === "todas") return true;
+    if (C.marca === "grooms") return c.marca === "grooms"; // a Grooms não vende pelo MultiXop: só os pedidos do site e as fichas marcadas
+    if (c.marca === "grooms") return false;
     if (statsDe(c)) return true;
     const comprou = !!statsDe(c, "todas");
     return C.marca === "tech" ? c.marca === "tech" && !comprou : c.marca !== "tech" && !comprou;
@@ -241,7 +243,7 @@ export function criarCrm(ctx) {
     h += '<div class="tabs" role="tablist">' + tabs.map(([k, r]) => '<button class="tab" role="tab" data-acao="crm-tab" data-tab="' + k + '" aria-selected="' + (C.tab === k) + '">' + r + "</button>").join("") + "</div>";
     if (C.tab === "credito" && ctx.credito) return h + ctx.credito.vista();
     if (["clientes", "funil", "mapa", "analise"].includes(C.tab) && C.estado === "pronto")
-      h += '<div class="crm-marcas" role="group" aria-label="Marca">' + [["todas", "Tudo"], ["twentysix", "TwentySix"], ["tech", "26 Tech"]].map(([k, r]) =>
+      h += '<div class="crm-marcas" role="group" aria-label="Marca">' + [["todas", "Tudo"], ["twentysix", "TwentySix"], ["tech", "26 Tech"], ["grooms", "Grooms"]].map(([k, r]) =>
         '<button data-acao="crm-marca" data-m="' + k + '" aria-pressed="' + (C.marca === k) + '"' + (k !== "todas" ? ' data-marca-cor="' + k + '"' : "") + "><i></i>" + r + "</button>").join("") + "</div>";
     if (C.estado === "erro") {
       if (C.erro === "falta-script") return h + '<div class="vazio"><h3>Falta instalar o CRM na base de dados</h3><p>No Supabase, abre o SQL Editor, cola o ficheiro <b>supabase/03-crm.sql</b> do GitHub e carrega em Run. Depois recarrega esta página.</p></div>';
@@ -668,7 +670,7 @@ export function criarCrm(ctx) {
       '<label for="cf-etapa">Etapa</label><select id="cf-etapa">' + Object.entries(ETAPAS).map(([k, r]) => '<option value="' + k + '"' + (c.etapa === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
       '<label for="cf-resp">Responsável</label><select id="cf-resp"><option value="">Sem responsável</option>' + pessoas.map((p) => '<option value="' + p.id + '"' + (c.responsavel_id === p.id ? " selected" : "") + ">" + esc(p.nome) + "</option>").join("") + "</select>" +
       '<label for="cf-tipo">Tipo</label><select id="cf-tipo">' + Object.entries(TIPOS).map(([k, r]) => '<option value="' + k + '"' + (c.tipo === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
-      '<label for="cf-marca">Marca</label><select id="cf-marca">' + [["", "TwentySix"], ["tech", "26 Tech"]].map(([k, r]) => '<option value="' + k + '"' + ((c.marca || "") === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
+      '<label for="cf-marca">Marca</label><select id="cf-marca">' + [["", "TwentySix"], ["tech", "26 Tech"], ["grooms", "Grooms"]].map(([k, r]) => '<option value="' + k + '"' + ((c.marca || "") === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
       campo("cf-aniv", "Aniversário", c.data_aniversario, "date") +
       campo("cf-tel", "Telefone", c.telefone, "tel", ' autocomplete="off"') + campo("cf-email", "Email", c.email, "email", ' autocomplete="off"') +
       campo("cf-ig", "Instagram", c.instagram, "url", ' placeholder="https://instagram.com/…"') + campo("cf-web", "Site", c.website, "url", ' placeholder="https://…"') +
@@ -727,7 +729,7 @@ export function criarCrm(ctx) {
     const id = el.dataset.id;
     switch (acao) {
       case "crm-tab": C.tab = el.dataset.tab; render(); return true;
-      case "crm-marca": C.marca = el.dataset.m; C.pag = 1; try { localStorage.setItem("central26-crm-marca", C.marca); } catch { /* */ } render(); return true;
+      case "crm-marca": C.marca = el.dataset.m; C.pag = 1; if (C.marca === "grooms" && C.vista === "clientes") C.vista = "leads"; // a Grooms só tem pedidos do site try { localStorage.setItem("central26-crm-marca", C.marca); } catch { /* */ } render(); return true;
       case "crm-recarregar": carregar(); return true;
       case "crm-ver-margens": C.verMargens = !C.verMargens; render(); return true;
       case "crm-vista": C.vista = el.dataset.v; C.fEstado = ""; C.pag = 1; if (C.tab !== "clientes") C.tab = "clientes"; render(); return true;
@@ -772,7 +774,7 @@ export function criarCrm(ctx) {
       case "crm-tarefa": {
         const c = C.clientes[id]; if (!c) return true;
         const s = statsDe(c, "todas");
-        criarTarefa({ titulo: "Contactar " + c.nome, marca: s?.tech ? "tech" : "twentysix", freq: "unica", prioridade: s?.aContactar ? "alta" : "media",
+        criarTarefa({ titulo: "Contactar " + c.nome, marca: c.marca === "grooms" ? "grooms" : s?.tech ? "tech" : "twentysix", freq: "unica", prioridade: s?.aContactar ? "alta" : "media",
           responsavel_id: c.responsavel_id || S.eu.id, departamento_id: "comercial",
           notas: "Cliente do CRM: " + c.nome + (c.telefone ? "\nTelefone: " + c.telefone : "") + (s ? "\nÚltima compra: " + rotData(s.ultima) + " (há " + s.dias + " dias)" : "") })
           .then((t) => toast("Tarefa criada para " + (nomeDe(t.responsavel_id) || "ti"))).catch(falha);
@@ -853,7 +855,7 @@ export function criarCrm(ctx) {
         if (c.etapa === "lead" && ["chamada", "visita", "whatsapp", "email", "reuniao"].includes(tipo)) gravar(id, { etapa: "contactado" });
         if (c.etapa !== "cliente" && tipo === "proposta") gravar(id, { etapa: "proposta" });
         if (prox && $("#ct-tarefa").checked) {
-          await criarTarefa({ titulo: prox + " · " + c.nome, marca: statsDe(c, "todas")?.tech || c.marca === "tech" ? "tech" : "twentysix", freq: "unica", prioridade: "media", prazo: data,
+          await criarTarefa({ titulo: prox + " · " + c.nome, marca: c.marca === "grooms" ? "grooms" : statsDe(c, "todas")?.tech || c.marca === "tech" ? "tech" : "twentysix", freq: "unica", prioridade: "media", prazo: data,
             responsavel_id: c.responsavel_id || S.eu.id, departamento_id: "comercial", notas: "Cliente do CRM: " + c.nome + (c.telefone ? "\nTelefone: " + c.telefone : "") + (texto ? "\nÚltimo contacto: " + texto : "") });
           toast("Contacto registado e tarefa criada");
         } else toast("Contacto registado");

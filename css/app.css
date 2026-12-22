@@ -2847,3 +2847,19 @@ body.protegida img{-webkit-user-drag:none}
 .secao-cartao .nm{font-weight:700;overflow-wrap:anywhere}
 .secao-cartao .barra-p i{background:var(--c-twentysix)}
 .secao-cartao .alerta{color:var(--danger);font-weight:600}
+
+/* v1.63 — Ler caixas (stock): mira larga para códigos de barras e confirmação da entrada */
+.evl .lc-mira{width:min(84vw,460px);aspect-ratio:auto;height:min(26vh,150px);border-radius:12px}
+.lc-extra{display:flex;flex-direction:column;gap:10px;flex:0 0 auto}
+.lc-extra:empty{display:none}
+.lc-conf{background:#161514;border:1px solid #3a3733;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.lc-campos{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+.lc-campos label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#b8b2a8;min-width:0}
+.lc-campos input{height:46px;border-radius:10px;border:1px solid #3a3733;background:#0b0b0a;color:#f2efe9;padding:0 10px;font-size:20px;width:100%;min-width:0;font-variant-numeric:tabular-nums}
+.lc-total{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:#b8b2a8;min-width:64px}
+.lc-total b{font-size:28px;color:#f2efe9;line-height:1.05;font-variant-numeric:tabular-nums}
+.lc-nota{color:#e5c27a;font-size:13px;line-height:1.35}
+.lc-conf .acts{display:flex;gap:8px}
+.lc-conf .acts .btn{flex:1 1 0;height:44px}
+.lc-sessao{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#b8b2a8;max-height:84px;overflow:auto}
+.lc-sessao b{color:#f2efe9}

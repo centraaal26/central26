@@ -2,6 +2,7 @@
 import { ymd, normalizar, haQuanto, eGestor, MES_L, DIA, paginar, paginador } from "./dados.js";
 import { carregarXlsx } from "./xlsx.js";
 import { CATALOGO_STK } from "./stocks-catalogo.js";
+import { abrirLeitorCodigos, lerGS1, chaveCodigo } from "./leitor-codigos.js";
 
 export const podeStocks = (eu) => !!eu && (eGestor(eu) || ["logistica", "comercial"].includes(eu.departamento_id));
 const ORDEM_CAT = ["Ceras", "Styling", "Champôs e tratamento", "Barba", "Barbear e corpo", "Têxteis e acessórios", "Equipamento", "Embalagem e envio", "Outros"];
@@ -122,13 +123,60 @@ export function criarStocks(ctx) {
     } catch (e) { falha(e); return null; }
   }
 
+
+  /* ============================== Ler caixas (entrada por código de barras) ============================== */
+  function lerCaixas() {
+    const sessao = [];
+    const resumo = () => sessao.length ? '<div class="lc-sessao"><b>Nesta leitura</b>' + sessao.map((x) => "<span>+" + fmt(x.qtd) + " " + esc(x.unidade) + " · " + esc(x.nome) + "</span>").join("") + "</div>" : "";
+    abrirLeitorCodigos({
+      titulo: "Ler caixas: dar entrada no stock",
+      dica: "Lê o código da etiqueta da caixa. Confirmas a quantidade antes de entrar no stock.",
+      aoLer(texto, L) {
+        const g = lerGS1(texto), chaves = [...new Set([g?.gtin, texto].filter(Boolean).map(chaveCodigo))];
+        let p = null, tipo = "";
+        for (const q of Object.values(T.produtos)) {
+          if (q.codigo_caixa && chaves.includes(chaveCodigo(q.codigo_caixa))) { p = q; tipo = "caixa"; break; }
+          if (!p && q.ean && chaves.includes(chaveCodigo(q.ean))) { p = q; tipo = "produto"; }
+        }
+        if (!p) {
+          L.resultado("mau", "Código sem produto", "Lido: " + texto.slice(0, 40) + ". Junta-o a um produto em Stocks: abre o produto e preenche «Código da caixa» ou «Código de barras».");
+          L.retomar(1500); return;
+        }
+        L.pausar();
+        const ucx = g?.qtd || p.unidades_caixa || 1;
+        const nota = tipo === "produto" && p.unidades_caixa && !g?.qtd ? '<small class="lc-nota">Leste o código do produto: conta como uma caixa de ' + fmt(p.unidades_caixa) + ". Se for só uma unidade, muda as unidades por caixa para 1.</small>" : g?.qtd ? '<small class="lc-nota">A etiqueta diz ' + fmt(g.qtd) + " unidades por caixa.</small>" : !p.unidades_caixa ? '<small class="lc-nota">Este produto ainda não tem as unidades por caixa: escreve quantas vêm.</small>' : "";
+        L.resultado("espera", p.nome, "Stock agora: " + fmt(p.quantidade) + " " + p.unidade);
+        L.extra('<form class="lc-conf" novalidate><div class="lc-campos"><label>Caixas<input id="lc-cx" type="number" inputmode="numeric" min="1" max="999" step="1" value="1"></label>' +
+          '<label>Unidades por caixa<input id="lc-ucx" type="number" inputmode="numeric" min="1" max="10000" step="1" value="' + ucx + '"></label>' +
+          '<div class="lc-total"><span>Entram</span><b id="lc-tot">' + fmt(ucx) + "</b><span>" + esc(p.unidade) + "</span></div></div>" + nota +
+          '<div class="acts"><button class="btn pri" type="submit">Dar entrada</button><button class="btn sec" type="button" id="lc-nao">Cancelar</button></div></form>' + resumo());
+        const f = L.el.querySelector(".lc-conf"), cx = f.querySelector("#lc-cx"), u = f.querySelector("#lc-ucx"), tot = () => Math.max(0, Math.round(+cx.value || 0)) * Math.max(0, Math.round(+u.value || 0));
+        const atualizar = () => { f.querySelector("#lc-tot").textContent = fmt(tot()); };
+        cx.addEventListener("input", atualizar); u.addEventListener("input", atualizar);
+        f.querySelector("#lc-nao").addEventListener("click", () => { L.extra(resumo()); L.resultado("espera", "Aponta a câmara ao código de barras", "Leitura cancelada. Podes ler a caixa seguinte."); L.retomar(400); });
+        f.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const qtd = tot(), ncx = Math.round(+cx.value || 0), nu = Math.round(+u.value || 0);
+          if (!qtd) { L.resultado("mau", "Quantidade em falta", "Escreve quantas caixas e quantas unidades por caixa."); return; }
+          f.querySelector("button[type=submit]").disabled = true;
+          const r = await mover(p.id, "entrada", qtd, "Entrada por leitura de código: " + ncx + (ncx === 1 ? " caixa" : " caixas") + " de " + nu, true);
+          if (!r) { f.querySelector("button[type=submit]").disabled = false; L.resultado("mau", "Não foi possível dar entrada", "Tenta outra vez."); return; }
+          sessao.unshift({ nome: r.nome, qtd, unidade: r.unidade });
+          L.extra(resumo());
+          L.resultado("ok", "Entrada: " + fmt(qtd) + " " + r.unidade, r.nome + " · stock agora " + fmt(r.quantidade) + " " + r.unidade);
+          L.retomar(1200);
+        });
+        cx.focus(); cx.select();
+      },
+    });
+  }
   /* ============================== Vistas ============================== */
   function vista(param) {
     if (T.estado === "por-carregar") carregar();
     if (param !== T.ultimoParam) { T.ultimoParam = param; if (["produtos", "movimentos", "importar", "avisos"].includes(param)) T.tab = param; }
     const g = eGestor(S.eu);
     let h = '<div class="cab" data-marca="twentysix"><div><div class="eyebrow">TwentySix</div><h1>Stocks</h1><p class="sub-cab">Produtos da marca. Retira o que sai e dá entrada do que chega: quando um produto chega ao mínimo, a Logística é avisada até ser reposto.</p></div>' +
-      (T.estado === "pronto" ? '<div class="acts"><button class="btn pri" data-acao="stk-novo">' + I.plus + "Novo produto</button></div>" : "") + "</div>";
+      (T.estado === "pronto" ? '<div class="acts">' + (pode() ? '<button class="btn sec" data-acao="stk-ler">' + I.camara + "Ler caixa</button>" : "") + '<button class="btn pri" data-acao="stk-novo">' + I.plus + "Novo produto</button></div>" : "") + "</div>";
     const tabs = [["produtos", "Produtos"], ["movimentos", "Movimentos"], ["importar", "Importar"]].concat(g ? [["avisos", "Avisos"]] : []);
     h += '<div class="tabs" role="tablist">' + tabs.map(([k, r]) => '<button class="tab" role="tab" data-acao="stk-tab" data-tab="' + k + '" aria-selected="' + (T.tab === k) + '">' + r + "</button>").join("") + "</div>";
     if (T.estado === "falta-script") return h + '<div class="vazio"><h3>Falta instalar os Stocks na base de dados</h3><p>No Supabase, abre o SQL Editor, cola o ficheiro <b>supabase/12-perfil-email-stocks.sql</b> do GitHub e carrega em Run. Depois recarrega esta página.</p></div>';
@@ -314,6 +362,9 @@ export function criarStocks(ctx) {
     h += '<div class="props"><label for="sk-min">Mínimo (aviso)</label><input id="sk-min" type="number" inputmode="numeric" min="0" step="1" value="' + (p.minimo ?? "") + '" placeholder="Sem aviso">' +
       '<label for="sk-cat">Categoria</label><input id="sk-cat" list="sk-cats" value="' + esc(p.categoria) + '"><datalist id="sk-cats">' + cats.map((c) => '<option value="' + esc(c) + '">').join("") + "</datalist>" +
       '<label for="sk-uni">Unidade</label><input id="sk-uni" value="' + esc(p.unidade) + '" maxlength="12">' +
+      '<label for="sk-ean">Código de barras</label><input id="sk-ean" inputmode="numeric" autocomplete="off" maxlength="40" value="' + esc(p.ean || "") + '" placeholder="Do produto (ex.: 560…)">' +
+      '<label for="sk-caixa">Código da caixa</label><input id="sk-caixa" inputmode="numeric" autocomplete="off" maxlength="80" value="' + esc(p.codigo_caixa || "") + '" placeholder="Se for diferente do produto">' +
+      '<label for="sk-ucx">Unidades por caixa</label><input id="sk-ucx" type="number" inputmode="numeric" min="1" max="10000" step="1" value="' + (p.unidades_caixa ?? "") + '" placeholder="Ex.: 12">' +
       (g ? '<label for="sk-ativo">Estado</label><select id="sk-ativo"><option value="1"' + (p.ativo ? " selected" : "") + '>À venda</option><option value="0"' + (p.ativo ? "" : " selected") + ">Desativado</option></select>" : "") +
       (T.procura ? '<label for="sk-multixop">Produto no Multixop</label>' + selMultixop(p) +
         '<label for="sk-prazo">Prazo de fabrico</label><input id="sk-prazo" type="number" inputmode="numeric" min="0" max="365" step="1" value="' + (p.prazo_fabrico_dias ?? "") + '" placeholder="' + prazoPadrao() + ' dias (padrão)">' : "") + "</div>";
@@ -403,6 +454,7 @@ export function criarStocks(ctx) {
     switch (acao) {
       case "stk-tab": T.tab = el.dataset.tab; if (S.rota === "stocks" && S.param) location.hash = "stocks"; else render(); return true;
       case "stk-cat": T.cat = el.dataset.v; render(); return true;
+      case "stk-ler": lerCaixas(); return true;
       case "stk-ver-alertas": T.verAlertas = !T.verAlertas; render(); return true;
       case "stk-ver-chegar": T.verChegar = !T.verChegar; render(); return true;
       case "stk-encomendar": T.modo = "saida"; T.confirmar = false; T.rasc = null; T.encEditar = null; abrir({ tipo: "stock", id }); setTimeout(() => { $("#stk-sec-enc")?.scrollIntoView({ block: "start", behavior: "smooth" }); $("#se-qtd")?.focus(); }, 60); return true;
@@ -470,6 +522,9 @@ export function criarStocks(ctx) {
       if (t.id === "sk-min") { const v = t.value === "" ? null : Math.max(0, Math.round(+t.value)); gravarCampo(id, { minimo: v }).then(() => { const p = T.produtos[id]; if (p?.alerta === "alerta") toast("Está abaixo do mínimo: a Logística vai ser avisada."); }); return true; }
       if (t.id === "sk-cat") { const v = t.value.trim(); if (v) { gravarCampo(id, { categoria: v }); T.cat = v; } return true; }
       if (t.id === "sk-uni") { gravarCampo(id, { unidade: t.value.trim() || "un." }); return true; }
+      if (t.id === "sk-ean") { gravarCampo(id, { ean: t.value.trim() || null }); return true; }
+      if (t.id === "sk-caixa") { gravarCampo(id, { codigo_caixa: t.value.trim() || null }); return true; }
+      if (t.id === "sk-ucx") { const v = t.value === "" ? null : Math.min(10000, Math.max(1, Math.round(+t.value))); gravarCampo(id, { unidades_caixa: v }); return true; }
       if (t.id === "sk-ativo") { gravarCampo(id, { ativo: t.value === "1" }); return true; }
       if (t.id === "sk-multixop") { gravarCampo(id, { codigo_multixop: t.value || null }).then(() => recarregar()); return true; }
       if (t.id === "sk-prazo") { const v = t.value === "" ? null : Math.min(365, Math.max(0, Math.round(+t.value))); gravarCampo(id, { prazo_fabrico_dias: v }); return true; }

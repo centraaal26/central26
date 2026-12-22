@@ -491,6 +491,13 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-y. Ler caixas com a câmara (Stocks, v1.63)
+1. Corre `supabase/67-stocks-codigos-barras.sql` (colunas `ean`, `codigo_caixa` e `unidades_caixa` nos produtos do stock).
+- Em cada produto do stock: **Código de barras** (do produto), **Código da caixa** (se a etiqueta da caixa tiver outro) e **Unidades por caixa**.
+- **Stocks → Ler caixa** abre a câmara: lê códigos de barras (EAN, Code 128, ITF) e QR. Ao ler, mostra o produto, quantas caixas e quantas unidades por caixa; carregas em **Dar entrada** e o stock sobe. Se a etiqueta for GS1 com a quantidade (37), a quantidade vem da própria etiqueta.
+- Também funciona com um leitor de mão (USB ou Bluetooth): escreve o código no campo em baixo e carrega em Enter.
+- No Android usa o leitor do próprio Chrome; no iPhone usa a ZXing guardada na Central (`vendor/zxing-library-0.21.3.min.js`, licença Apache 2.0).
+
 ### 3z-x. Destaques na página inicial e secções de tarefas (v1.62)
 1. Corre `supabase/66-destaques-secoes.sql` no SQL Editor (cria a tabela `ini_destaques`, o espaço privado de imagens `destaques` e a coluna `secao` das tarefas).
 - **Destaques:** a direção publica na página inicial uma imagem (JPG ou PNG, reduzida para 1600 px) com título, texto, link e data até quando aparece. Toda a equipa vê, incluindo as contas com acesso limitado. Botão **Tirar** para retirar.

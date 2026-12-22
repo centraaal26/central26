@@ -35,6 +35,7 @@ import { criarFinanceiro, podeFinanceiro } from "./financeiro.js";
 import { criarMarketing, podeMarketing } from "./marketing.js";
 import { criarStocks, podeStocks } from "./stocks.js";
 import { criarPrazos, podePrazos } from "./prazos.js";
+import { criarDestaques } from "./destaques.js";
 import { criarAcademy, podeAcademy } from "./academy.js";
 import { criarRelatorio } from "./relatorio.js";
 import { darVida } from "./vida.js";
@@ -263,7 +264,7 @@ async function arrancar() {
 
 function limparDados() {
   if (desligar) { desligar(); desligar = null; }
-  CRM.reiniciar(); MC.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null; identificar(null);
+  CRM.reiniciar(); MC.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); DST.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null; identificar(null);
   Object.assign(S, { user: null, eu: null, perfis: {}, deps: {}, tarefas: {}, notifs: [], atividade: [], config: {}, aberto: null, carregou: false });
 }
 
@@ -470,6 +471,7 @@ function lerRota(desenhar = true) {
     else if (r === "marca" && MARCA[p]) { rota = "marca"; param = p; }
     else if (r === "pessoa" && p) { rota = "pessoa"; param = p; }
     else if (r === "tarefa" && p) { rota = "tarefa"; param = p; }
+    else if (r === "secao" && p) { rota = "secao"; param = p; }
   }
   if (rota !== S.rota || param !== S.param) { S.q = ""; S.filtroResp = ""; S.mostrarFeitas = false; S.selecao = null; S.pagHoje = 1; S.pagAtiv = 1; S.pagNotif = 1; }
   fecharMenu();
@@ -748,6 +750,7 @@ function vistaApp() {
   else if (restrito && !ROTAS_RESTRITO.includes(S.rota) && !(S.rota === "lojas" && LOJ.eResponsavel())) corpo = vistaInicioMembro(); // o responsável de loja com acesso limitado mantém a sua loja
   else if (S.rota === "propostas") corpo = PROP.vista();
   else if (S.rota === "marca") corpo = vistaMarca(MARCA[S.param]);
+  else if (S.rota === "secao") corpo = vistaSecao(S.param);
   else if (S.rota === "minhas") corpo = vistaMinhas();
   else if (S.rota === "equipa") corpo = vistaEquipa();
   else if (S.rota === "pessoa") corpo = vistaPessoa(S.perfis[S.param]);
@@ -961,7 +964,8 @@ function cabInicio(acoes) {
 // Cada pessoa vê no Início o que é do seu departamento; a direção vê um resumo de todos
 const MOD_DEP = { tecnologico: () => AUD, logistica: () => LOG, operacional: () => OP, marketing: () => MK, comercial: () => CRM };
 function blocosInicio() {
-  let h = AGENDA.blocoHoje();
+  let h = DST.blocoInicio(); // destaques com imagem: toda a equipa vê
+  h += AGENDA.blocoHoje();
   if (eGestor(S.eu)) h += SEM.bloco(); // semáforo do plano: só a direção
   const dep = S.eu.departamento_id, mod = MOD_DEP[dep]?.();
   if (mod) h += mod.blocoInicio();
@@ -1004,11 +1008,33 @@ function paraHojeHTML(lista, opcoes, vazio) {
   const pg = paginar(lista, S.pagHoje, 10); S.pagHoje = pg.pag;
   return '<div class="tabela">' + (lista.length ? pg.itens.map((t) => linhaTarefa(t, opcoes)).join("") : '<div class="vazio-linha">' + vazio + "</div>") + "</div>" + paginador(pg, "pag-hoje", "tarefas");
 }
+/* ---------- secções (projetos que juntam tarefas de várias marcas, ex.: «The Real Cut») ---------- */
+const slugSecao = (n) => normalizar(n).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const secoes = () => [...new Set(todas().map((t) => t.secao).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt"));
+const listaSecoes = () => '<datalist id="lista-secoes">' + secoes().map((n) => '<option value="' + esc(n) + '"></option>').join("") + "</datalist>";
+function secoesHTML() {
+  const ns = secoes(); if (!ns.length) return "";
+  return '<section class="secoes-sec"><h2>Secções <span class="n">' + ns.length + '</span></h2><div class="secoes-grid">' + ns.map((n) => {
+    const l = todas().filter((t) => t.secao === n), feitas = l.filter(concluida).length, at = l.filter((t) => emAtraso(t, S.hoje)).length;
+    return '<a class="secao-cartao" href="#secao-' + slugSecao(n) + '"><span class="nm">' + esc(n) + '</span><div class="barra-p"><i style="width:' + (l.length ? Math.round((feitas / l.length) * 100) : 0) + '%"></i></div>' +
+      '<span class="mc-pe"><span class="muted">' + feitas + " de " + l.length + " feitas</span>" + (at ? '<span class="alerta">' + at + " em atraso</span>" : "") + I.seta + "</span></a>";
+  }).join("") + "</div></section>";
+}
+function vistaSecao(slug) {
+  const nome = secoes().find((n) => slugSecao(n) === slug);
+  if (!nome) return '<div class="vazio"><h3>Esta secção não tem tarefas</h3><p>Pode ter mudado de nome, ou as tarefas não estão visíveis para ti.</p><div class="acts"><a class="btn sec" href="#inicio">Voltar ao início</a></div></div>';
+  const l = todas().filter((t) => t.secao === nome), abertas = ordenar(l.filter((t) => !concluida(t))), feitas = l.filter(concluida);
+  let h = '<div class="cab"><div><div class="eyebrow neutro">Secção</div><h1>' + esc(nome) + '</h1><p class="sub-cab">' + abertas.length + " por fazer · " + feitas.length + " feitas" + '</p></div><div class="acts"><button class="btn pri" data-acao="nova-tarefa" data-secao="' + esc(nome) + '">' + I.plus + "Nova tarefa</button></div></div>";
+  h += tabelaTarefas(abertas, { opcoes: { marca: true, freq: true }, vazio: "Está tudo feito nesta secção." });
+  if (feitas.length) h += '<button class="mostrar-feitas" data-acao="mostrar-feitas">' + I.seta + (S.mostrarFeitas ? "Esconder" : "Ver") + " as " + feitas.length + " feitas</button>" + (S.mostrarFeitas ? tabelaTarefas(feitas, { opcoes: { marca: true } }) : "");
+  return h;
+}
 function vistaInicioGestor() {
   const lista = todas();
   let h = cabInicio('<div class="acts"><button class="btn pri" data-acao="nova-tarefa">' + I.plus + "Nova tarefa</button></div>");
   h += avisoInstalar();
   h += blocosInicio();
+  h += secoesHTML();
   if (!lista.length) {
     h += '<div class="vazio"><h3>Ainda não há tarefas</h3><p>Podes começar pelos modelos sugeridos: rotinas de cada marca e rotinas da Logística. Depois atribuis cada tarefa à pessoa certa.</p><div class="acts"><button class="btn pri" data-acao="modelos">Escolher modelos</button></div></div>';
   }
@@ -1033,6 +1059,7 @@ function vistaInicioMembro() {
   let h = cabInicio('<button class="btn pri" data-acao="nova-tarefa">' + I.plus + "Nova tarefa</button>");
   h += avisoInstalar();
   h += blocosInicio();
+  h += secoesHTML();
   h += '<section data-marca="twentysix"><h2>Para hoje <span class="n">' + hoje.length + " por fazer · " + feitasHoje + " concluídas</span></h2>" + paraHojeHTML(hoje, { marca: true, compacta: true, semResp: true }, "Não tens nada pendente para hoje.") + "</section>";
   const resto = ordenar(minhas.filter((t) => !concluida(t) && t.freq !== "diaria" && !(t.prazo && t.prazo <= S.hoje)));
   if (resto.length) h += '<section data-marca="twentysix"><h2>Próximas <span class="n">' + resto.length + '</span></h2><div class="tabela">' + resto.slice(0, 8).map((t) => linhaTarefa(t, { marca: true, freq: true, compacta: true, semResp: true })).join("") + "</div>" + (resto.length > 8 ? '<a class="mostrar-feitas" href="#minhas">' + I.seta + "Ver todas as minhas tarefas</a>" : "") + "</section>";
@@ -1405,6 +1432,7 @@ function painelHTML() {
   if (a.tipo === "publicacao" || a.tipo === "mk-nova") return MK.painel(a);
   if (a.tipo === "stock" || a.tipo === "stk-novo") return STK.painel(a);
   if (["prazo", "viatura", "prz-novo", "prz-viatura-nova"].includes(a.tipo)) return PRZ.painel(a);
+  if (a.tipo === "dst-novo") return DST.painel(a);
   if (a.tipo === "formando" || a.tipo === "formacao") return ACA.painel(a);
   if (a.tipo === "proposta") return PRS.painel(a);
   return "";
@@ -1435,6 +1463,7 @@ function painelTarefa(t) {
     '<label for="t-freq">Repetição</label><select id="t-freq"' + dis + ">" + FREQS.map((f) => '<option value="' + f.id + '"' + (t.freq === f.id ? " selected" : "") + ">" + f.um + "</option>").join("") + "</select>" +
     '<label for="t-marca">Marca</label><select id="t-marca"' + dis + ">" + MARCAS.map((x) => '<option value="' + x.id + '"' + (t.marca === x.id ? " selected" : "") + ">" + esc(x.nome) + "</option>").join("") + "</select>" +
     '<label for="t-dep">Departamento</label><select id="t-dep"' + dis + ">" + opcoesDeps(t.departamento_id) + "</select>" +
+    '<label for="t-secao">Secção</label><input id="t-secao" list="lista-secoes" maxlength="60" autocomplete="off" placeholder="Nenhuma" value="' + esc(t.secao || "") + '"' + dis + ">" + listaSecoes() +
     "</div>";
   c += '<section class="p-sec"><h3>Checklist <span class="mono">' + its.filter((i) => i.feito).length + "/" + its.length + "</span></h3>";
   its.forEach((i) => {
@@ -1458,6 +1487,7 @@ function painelNova(a) {
     '<div class="campos-2"><div class="campo"><label for="nv-resp">Responsável</label><select id="nv-resp">' + opcoesResp(a.resp ?? S.eu.id) + '</select></div><div class="campo"><label for="nv-prazo">Prazo</label><input id="nv-prazo" type="date"></div></div>' +
     '<div class="campos-2"><div class="campo"><label for="nv-marca">Marca</label><select id="nv-marca">' + MARCAS.map((x) => '<option value="' + x.id + '"' + (x.id === marca ? " selected" : "") + ">" + esc(x.nome) + "</option>").join("") + '</select></div><div class="campo"><label for="nv-freq">Repetição</label><select id="nv-freq">' + FREQS.map((f) => '<option value="' + f.id + '"' + (f.id === (a.freq || "unica") ? " selected" : "") + ">" + f.um + "</option>").join("") + "</select></div></div>" +
     '<div class="campos-2"><div class="campo"><label for="nv-prio">Prioridade</label><select id="nv-prio">' + Object.entries(PRIORIDADES).map(([k, v]) => '<option value="' + k + '"' + (k === "media" ? " selected" : "") + ">" + v + "</option>").join("") + '</select></div><div class="campo"><label for="nv-dep">Departamento</label><select id="nv-dep">' + opcoesDeps(a.dep ?? (a.resp ? S.perfis[a.resp]?.departamento_id : S.eu.departamento_id)) + "</select></div></div>" +
+    '<div class="campo"><label for="nv-secao">Secção (opcional)</label><input id="nv-secao" list="lista-secoes" maxlength="60" autocomplete="off" placeholder="Ex.: The Real Cut" value="' + esc(a.secao || "") + '">' + listaSecoes() + "</div>" +
     '<div class="campo"><label for="nv-notas">Notas</label><textarea id="nv-notas" placeholder="Opcional">' + esc(a.notas || "") + '</textarea></div>' +
     '<div class="acts"><button class="btn pri" type="submit">Criar tarefa</button><button class="btn sec" type="button" data-acao="fechar">Cancelar</button></div></form>';
   return moldura(marca, "Nova tarefa", c);
@@ -1542,6 +1572,7 @@ function alternarItem(id, item) {
 async function criarTarefa(dados) {
   const t = { titulo: dados.titulo, marca: dados.marca || "grupo", freq: dados.freq || "unica", prioridade: dados.prioridade || "media",
     responsavel_id: dados.responsavel_id || null, departamento_id: dados.departamento_id || null, prazo: dados.prazo || null, notas: dados.notas || "",
+    ...(dados.secao ? { secao: dados.secao } : {}),
     estado: "por_fazer", estado_periodo: periodo(dados.freq || "unica"), checklist: [], checklist_periodo: "" };
   if (dados.origem) t.origem = dados.origem;
   let r;
@@ -1613,7 +1644,7 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "mostrar-feitas": S.mostrarFeitas = !S.mostrarFeitas; render(); break;
-    case "nova-tarefa": abrir({ tipo: "nova", marca: marcaAtual || "grupo", freq: chaveTab ? S.tab[chaveTab] || "diaria" : "unica", resp: el.dataset.resp }); break;
+    case "nova-tarefa": abrir({ tipo: "nova", marca: marcaAtual || "grupo", freq: chaveTab ? S.tab[chaveTab] || "diaria" : "unica", resp: el.dataset.resp, secao: el.dataset.secao || (S.rota === "secao" ? secoes().find((n) => slugSecao(n) === S.param) : "") }); break;
     case "novo-empregado": abrir({ tipo: "empregado" }); break;
     case "novo-dep": abrir({ tipo: "dep" }); break;
     case "modelos": abrir({ tipo: "modelos" }); break;
@@ -1668,14 +1699,14 @@ document.addEventListener("click", async (e) => {
     case "foto-remover": { const antiga = S.eu.foto_path; await guardarAparencia("", S.eu.cor || ""); if (antiga) api.perfis.apagarFoto(antiga); break; }
     case "push-teste": try { const r = await api.push.teste(); toast(r.enviados ? "Notificação enviada" : "Nenhum aparelho registado. Toca em «Ativar neste aparelho»."); } catch (err) { falha(err); } break;
     case "sincronizar": api.sincronizar?.(); break;
-    default: FIA.clique(acao, el, e) || MC.clique(acao, el) || MDIA.clique(acao, el) || REG.clique(acao, el) || EVT.clique(acao, el) || ARQ.clique(acao, el) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
+    default: FIA.clique(acao, el, e) || MC.clique(acao, el) || MDIA.clique(acao, el) || REG.clique(acao, el) || EVT.clique(acao, el) || ARQ.clique(acao, el) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || DST.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
   }
 });
 
 document.addEventListener("submit", async (e) => {
   const f = e.target;
   e.preventDefault();
-  if ((await FIA.submeter(f)) || (await MC.submeter(f)) || (await EVT.submeter(f)) || (await AV.submeter(f)) || (await PF.submeter(f)) || (await LOJ.submeter(f)) || (await CRM.submeter(f)) || (await CHAT.submeter(f)) || (await AGENDA.submeter(f)) || (await LOG.submeter(f)) || (await AUD.submeter(f)) || (await OP.submeter(f)) || (await MK.submeter(f)) || (await STK.submeter(f)) || (await PRZ.submeter(f)) || (await ACA.submeter(f)) || (await IA.submeter(f))) return;
+  if ((await FIA.submeter(f)) || (await MC.submeter(f)) || (await EVT.submeter(f)) || (await AV.submeter(f)) || (await PF.submeter(f)) || (await LOJ.submeter(f)) || (await CRM.submeter(f)) || (await CHAT.submeter(f)) || (await AGENDA.submeter(f)) || (await LOG.submeter(f)) || (await AUD.submeter(f)) || (await OP.submeter(f)) || (await MK.submeter(f)) || (await STK.submeter(f)) || (await PRZ.submeter(f)) || (await DST.submeter(f)) || (await ACA.submeter(f)) || (await IA.submeter(f))) return;
   if (f.id === "form-entrar") {
     const email = $("#e-email").value, pass = $("#e-pass").value;
     if (!email || !pass) { S.erroEntrada = "Indica o email e a palavra-passe."; render(); return; }
@@ -1719,7 +1750,7 @@ document.addEventListener("submit", async (e) => {
     if (!titulo) { $("#nv-titulo").focus(); toast("Escreve o que é preciso fazer.", true); return; }
     try {
       await criarTarefa({ titulo, responsavel_id: $("#nv-resp").value, prazo: $("#nv-prazo").value, marca: $("#nv-marca").value, freq: $("#nv-freq").value,
-        prioridade: $("#nv-prio").value, departamento_id: $("#nv-dep").value, notas: $("#nv-notas").value, origem: S.aberto?.origem || "" });
+        prioridade: $("#nv-prio").value, departamento_id: $("#nv-dep").value, notas: $("#nv-notas").value, secao: $("#nv-secao").value.trim().slice(0, 60) || null, origem: S.aberto?.origem || "" });
       fechar(); toast("Tarefa criada");
     } catch (err) { falha(err); }
   } else if (f.id === "form-empregado") {
@@ -1882,6 +1913,7 @@ document.addEventListener("change", (e) => {
   if (t.id === "t-estado") definirEstado(id, t.value);
   else if (t.id === "t-freq") gravar(id, { freq: t.value, estado: "por_fazer", estado_periodo: periodo(t.value), checklist_periodo: "" });
   else if (mapa[t.id]) gravar(id, { [mapa[t.id]]: t.value || null });
+  else if (t.id === "t-secao") { const v = t.value.trim().slice(0, 60) || null; if (v !== (tk.secao || null)) gravar(id, { secao: v }); }
   else return;
   t.blur(); setTimeout(() => renderPainel(true), 0);
 });
@@ -1967,6 +1999,7 @@ const STK = criarStocks({ S, api, esc, I, toast, falha, render, agendarRender, r
 const PRS = criarProspecao({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, $, demo: DEMO,
   abrirCliente: (id) => { if (CRM.estado() !== "pronto") CRM.carregar(); abrir({ tipo: "cliente", id }); } });
 const PRZ = criarPrazos({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, $ });
+const DST = criarDestaques({ S, api, esc, I, toast, falha, agendarRender, renderPainel, abrir, fechar, $ });
 const REL = criarRelatorio({ S, api, esc, toast, falha, render, agendarRender });
 const ACA = criarAcademy({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, $, crm: () => CRM, podeCrm });
 const MK = criarMarketing({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, $ });

@@ -677,7 +677,7 @@ export function criarApi() {
       const TABELAS = { perfis: "id", departamentos: "id", tarefas: "id", atividade: "id", notificacoes: "id", configuracao: "chave", preferencias: "perfil_id",
         crm_clientes: "id", crm_produtos: "codigo", crm_vendas: "documento,linha", crm_contactos: "id", crm_importacoes: "id",
         chat_canais: "id", chat_membros: "canal_id,perfil_id", chat_mensagens: "id", agenda_eventos: "id",
-        log_locais: "id", log_encomendas: "id", log_rotas: "id", stk_produtos: "id", stk_movimentos: "id", stk_config: "id", prz_viaturas: "id", prz_prazos: "id", prz_config: "id", prs_propostas: "id", prs_zonas: "codigo", prs_balancos: "id", prs_config: "id", prs_excluidos: "chave",
+        log_locais: "id", log_encomendas: "id", log_rotas: "id", stk_produtos: "id", stk_movimentos: "id", stk_config: "id", prz_viaturas: "id", prz_prazos: "id", prz_config: "id", ini_destaques: "id", prs_propostas: "id", prs_zonas: "codigo", prs_balancos: "id", prs_config: "id", prs_excluidos: "chave",
         tec_itens: "id", tec_historico: "id", tec_plano: "semana", tec_referencia: "tipo", tec_config: "id",
         op_fornecedores: "id", op_contactos: "id", op_pedidos: "id", op_propostas: "id",
         fin_meses: "mes", fin_linhas: "id", fin_faturacao: "mes,espaco", fin_rubricas: "chave", fin_barbeiros: "mes,loja,barbeiro", fin_responsaveis: "mes,loja", fin_pessoal: "mes,pessoa", fin_ajustes: "mes,tipo", fin_config: "id", fin_caixa: "id", mk_publicacoes: "id", mk_documentos: "id", comentarios: "id",
@@ -784,6 +784,29 @@ export function criarApi() {
       },
     },
 
+    // Destaques da página inicial (script 66): imagem no bucket privado «destaques», link temporário de 12 horas
+    dst: {
+      async listar() { return ok(await sb.from("ini_destaques").select("*").eq("ativo", true).order("criado_em", { ascending: false }).limit(12)); },
+      async urls(caminhos) {
+        const { data, error } = await sb.storage.from("destaques").createSignedUrls(caminhos, 60 * 60 * 12);
+        if (error) throw erroPt(error);
+        return Object.fromEntries((data || []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+      },
+      async criar(d, blob) {
+        let imagem = null;
+        if (blob) {
+          imagem = new Date().toISOString().slice(0, 7) + "/" + crypto.randomUUID() + ".jpg";
+          const up = await sb.storage.from("destaques").upload(imagem, blob, { contentType: "image/jpeg", upsert: false });
+          if (up.error) throw erroPt(up.error);
+        }
+        try { return ok(await sb.from("ini_destaques").insert({ ...d, imagem }).select().single()); }
+        catch (e) { if (imagem) await sb.storage.from("destaques").remove([imagem]).catch(() => {}); throw e; }
+      },
+      async apagar(d) {
+        ok(await sb.from("ini_destaques").delete().eq("id", d.id));
+        if (d.imagem) await sb.storage.from("destaques").remove([d.imagem]).catch(() => {});
+      },
+    },
     // Seguros e viaturas: datas com avisos antes do dia (script 15)
     prz: {
       async carregar() {

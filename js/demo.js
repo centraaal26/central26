@@ -1636,6 +1636,28 @@ export function criarDemo() {
     })(),
 
     // Seguros e viaturas (igual ao script 15): os avisos são simulados ao abrir a página
+    dst: (() => {
+      const K = "central26-demo-dst-v1";
+      let d = null;
+      const ler = () => {
+        if (d) return d;
+        try { d = JSON.parse(localStorage.getItem(K) || "null"); } catch { d = null; }
+        if (!d) d = [{ id: "ds-" + uid(), titulo: "Exemplo · Evento de janeiro", texto: "Os bilhetes já estão à venda. Partilha com os teus clientes.", imagem: null, link: "#eventos", ate: null, ativo: true, criado_por: "p-marcos", criado_em: agora() }];
+        return d;
+      };
+      const guardar = () => { try { localStorage.setItem(K, JSON.stringify(d)); } catch { /* */ } };
+      const blobs = {};
+      return {
+        async listar() { return ler().filter((x) => x.ativo).slice().sort((a, b) => (a.criado_em < b.criado_em ? 1 : -1)); },
+        async urls(caminhos) { return Object.fromEntries(caminhos.filter((c) => blobs[c]).map((c) => [c, blobs[c]])); },
+        async criar(x, blob) {
+          const e = eu(); if (!e || !eGestor(e)) throw new Error("Só a direção publica destaques.");
+          let imagem = null; if (blob) { imagem = "demo/" + uid() + ".jpg"; blobs[imagem] = URL.createObjectURL(blob); }
+          const n = { id: "ds-" + uid(), ...x, imagem, ativo: true, criado_por: e.id, criado_em: agora() }; ler().unshift(n); guardar(); return n;
+        },
+        async apagar(x) { d = ler().filter((y) => y.id !== x.id); guardar(); },
+      };
+    })(),
     prz: (() => {
       const K = "central26-demo-prz-v1";
       let d = null;

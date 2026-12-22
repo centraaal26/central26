@@ -491,6 +491,11 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-x. Destaques na página inicial e secções de tarefas (v1.62)
+1. Corre `supabase/66-destaques-secoes.sql` no SQL Editor (cria a tabela `ini_destaques`, o espaço privado de imagens `destaques` e a coluna `secao` das tarefas).
+- **Destaques:** a direção publica na página inicial uma imagem (JPG ou PNG, reduzida para 1600 px) com título, texto, link e data até quando aparece. Toda a equipa vê, incluindo as contas com acesso limitado. Botão **Tirar** para retirar.
+- **Secções:** cada tarefa pode pertencer a uma secção (ex.: «The Real Cut»), que junta tarefas de várias marcas e pessoas. A secção escolhe-se no painel da tarefa ou ao criar; a página inicial mostra as secções com o progresso e o link `#secao-the-real-cut` abre a lista da secção.
+
 ### 3z-w. Grooms no Comercial (v1.61)
 
 - No Comercial, o seletor de marca tem **Grooms**, ao lado de TwentySix e 26 Tech. Mostra só as fichas marcadas como Grooms (os pedidos do site grooms.pt entram assim, pela função `grooms-pedido`) e abre na lista de leads.

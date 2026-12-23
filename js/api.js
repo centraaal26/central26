@@ -166,7 +166,7 @@ export function criarApi() {
       },
     },
     preferencias: {
-      async ler(eu) { const { data, error } = await sb.from("preferencias").select("*").eq("perfil_id", eu).maybeSingle(); if (error) throw new Error("FALTA_SCRIPT"); return data || { perfil_id: eu, email_tarefas: true, email_agenda: true, email_mensagens: true }; },
+      async ler(eu) { const { data, error } = await sb.from("preferencias").select("*").eq("perfil_id", eu).maybeSingle(); if (error) throw new Error("FALTA_SCRIPT"); return data || { perfil_id: eu, email_tarefas: true, email_agenda: true, email_mensagens: true, sossego: false, sossego_inicio: 21, sossego_fim: 8, sossego_fds: true, resumo_diario: false, resumo_hora: 8, email_por_ler: true, aviso_pendentes: true, pendentes_hora: 9, resumo_semanal: true }; },
       async guardar(eu, campos) { return ok(await sb.from("preferencias").upsert({ perfil_id: eu, ...campos, atualizado_em: new Date().toISOString() }).select().single()); },
     },
     departamentos: {

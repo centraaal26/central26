@@ -963,8 +963,31 @@ function cabInicio(acoes) {
 }
 // Cada pessoa vê no Início o que é do seu departamento; a direção vê um resumo de todos
 const MOD_DEP = { tecnologico: () => AUD, logistica: () => LOG, operacional: () => OP, marketing: () => MK, comercial: () => CRM };
+// Convite para ativar as notificações neste aparelho: só aparece enquanto não estiverem ativas aqui
+function blocoPush() {
+  if (S.pushAqui === undefined) { S.pushAqui = null; verPushAqui(); }
+  if (S.pushAqui !== "nao") return "";
+  try { if (+localStorage.getItem("central26-push-depois") > Date.now()) return ""; } catch { /* sem armazenamento: mostra */ }
+  const p = estadoPush();
+  const depois = '<button class="btn sec" data-acao="push-depois">Agora não</button>';
+  if (p.estado === "instalar") return '<section class="cartao-sec push-convite">' + I.sino + '<div><h3>Recebe os avisos neste telemóvel</h3><p>' + esc(p.txt) + '</p></div><div class="acts">' + depois + "</div></section>";
+  return '<section class="cartao-sec push-convite">' + I.sino + '<div><h3>Recebe os avisos neste aparelho</h3><p>As tarefas em atraso, o que tens para hoje e as mensagens novas chegam como notificação, mesmo com a Central fechada. Faz isto no telemóvel e no computador.</p></div>' +
+    '<div class="acts"><button class="btn pri" data-acao="push">Ativar</button>' + depois + "</div></section>";
+}
+async function verPushAqui() {
+  const p = estadoPush();
+  if (p.estado === "instalar" || p.estado === "pedir") { S.pushAqui = "nao"; agendarRender(); return; }
+  if (p.estado !== "ok") { S.pushAqui = "x"; return; }
+  try {
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, r) => setTimeout(() => r(new Error("sem service worker")), 5000))]);
+    S.pushAqui = (await reg.pushManager.getSubscription()) ? "sim" : "nao";
+  } catch { S.pushAqui = "x"; }
+  if (S.pushAqui === "nao") agendarRender();
+}
+
 function blocosInicio() {
-  let h = DST.blocoInicio(); // destaques com imagem: toda a equipa vê
+  let h = blocoPush();
+  h += DST.blocoInicio(); // destaques com imagem: toda a equipa vê
   h += AGENDA.blocoHoje();
   if (eGestor(S.eu)) h += SEM.bloco(); // semáforo do plano: só a direção
   const dep = S.eu.departamento_id, mod = MOD_DEP[dep]?.();
@@ -1694,6 +1717,7 @@ document.addEventListener("click", async (e) => {
     case "atualizar-app": location.reload(); break;
     case "instalar": if (S.instalar) { S.instalar.prompt(); const r = await S.instalar.userChoice.catch(() => null); if (r?.outcome === "accepted") S.instalar = null; render(); } break;
     case "push": ativarPush(); break;
+    case "push-depois": try { localStorage.setItem("central26-push-depois", String(Date.now() + 7 * 864e5)); } catch { /* */ } S.pushAqui = "x"; render(); break;
     case "email-teste": try { await api.push.emailTeste(); toast("Email de teste enviado para " + S.eu.email); } catch (err) { falha(err); } break;
     case "cor-perfil": guardarAparencia(S.eu.foto_path || "", el.dataset.v); break;
     case "foto-remover": { const antiga = S.eu.foto_path; await guardarAparencia("", S.eu.cor || ""); if (antiga) api.perfis.apagarFoto(antiga); break; }
@@ -1946,7 +1970,7 @@ async function ativarPush() {
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uParaBytes(chave) });
     const j = sub.toJSON();
     await api.push.registar(j.endpoint, j.keys.p256dh, j.keys.auth, aparelho());
-    render(); toast("Notificações ativadas neste aparelho");
+    S.pushAqui = "sim"; render(); toast("Notificações ativadas neste aparelho");
   } catch (e) { render(); falha(e); }
 }
 

@@ -1346,7 +1346,7 @@ export function criarDemo() {
       const K = "central26-demo-pref-v1";
       const todas = () => { try { return JSON.parse(localStorage.getItem(K) || "{}"); } catch { return {}; } };
       return {
-        async ler(id) { return { perfil_id: id, email_tarefas: true, email_agenda: true, email_mensagens: true, sossego: false, sossego_inicio: 21, sossego_fim: 8, sossego_fds: true, resumo_diario: false, resumo_hora: 8, email_por_ler: true, ...(todas()[id] || {}) }; },
+        async ler(id) { return { perfil_id: id, email_tarefas: true, email_agenda: true, email_mensagens: true, sossego: false, sossego_inicio: 21, sossego_fim: 8, sossego_fds: true, resumo_diario: false, resumo_hora: 8, email_por_ler: true, aviso_pendentes: true, pendentes_hora: 9, resumo_semanal: true, ...(todas()[id] || {}) }; },
         async guardar(id, campos) { const t = todas(); t[id] = { ...(t[id] || {}), ...campos }; try { localStorage.setItem(K, JSON.stringify(t)); } catch { /* */ } return this.ler(id); },
       };
     })(),

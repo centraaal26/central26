@@ -292,7 +292,7 @@ h2 .n{font-family:var(--f-mono);font-size:13px;font-weight:400;color:var(--faint
 .notif .ponto{width:8px;height:8px;border-radius:50%;margin-top:7px;background:transparent}
 .notif.nova .ponto{background:var(--danger)}
 .notif .t{font-weight:600}
-.notif .c{color:var(--muted);font-size:14px}
+.notif .c{color:var(--muted);font-size:14px;white-space:pre-line}
 .notif .q{font-size:12px;color:var(--faint);white-space:nowrap}
 
 /* ---------- formulários ---------- */
@@ -2863,3 +2863,11 @@ body.protegida img{-webkit-user-drag:none}
 .lc-conf .acts .btn{flex:1 1 0;height:44px}
 .lc-sessao{display:flex;flex-direction:column;gap:2px;font-size:13px;color:#b8b2a8;max-height:84px;overflow:auto}
 .lc-sessao b{color:#f2efe9}
+
+/* v1.64 · convite para ativar as notificações neste aparelho */
+.push-convite{display:flex;flex-direction:row;align-items:flex-start;gap:12px 14px;flex-wrap:wrap}
+.push-convite>svg{width:22px;height:22px;flex:none;margin-top:2px;color:var(--ink)}
+.push-convite>div:not(.acts){flex:1 1 260px;min-width:0}
+.push-convite h3{margin:0 0 4px}
+.push-convite p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+.push-convite .acts{display:flex;gap:8px;flex-wrap:wrap;align-self:center;margin:0}

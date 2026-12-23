@@ -195,6 +195,9 @@ export function criarFiabilidade(ctx) {
         int("sossego_fds", "Também ao fim de semana") : "") +
       int("resumo_diario", "Resumo diário em vez de avisos soltos", "Um só aviso por dia útil com o que ficou por ler e as tarefas com prazo nesse dia.") +
       (pr.resumo_diario ? '<div class="campo fia-horas"><label for="fia-r-h">Hora do resumo</label><select id="fia-r-h" data-pref-n="resumo_hora">' + horas(pr.resumo_hora) + "</select></div>" : "") +
+      ("aviso_pendentes" in pr ? int("aviso_pendentes", "Aviso das minhas pendências", "Nos dias úteis, uma notificação com as tarefas em atraso e as de hoje" + (S.eu.departamento_id === "logistica" ? " e as encomendas por preparar" : "") + ". Só chega quando há alguma coisa.") +
+        (pr.aviso_pendentes ? '<div class="campo fia-horas"><label for="fia-p-h">Hora do aviso</label><select id="fia-p-h" data-pref-n="pendentes_hora">' + horas(pr.pendentes_hora) + "</select></div>" : "") : "") +
+      ("resumo_semanal" in pr && S.eu.papel === "ceo" ? int("resumo_semanal", "Resumo da semana à segunda-feira", "Às 8h: tarefas concluídas e em atraso, encomendas, loja online, caixa das barbearias e stock a repor.") : "") +
       int("email_por_ler", "Email quando um aviso importante fica 4 horas por ler", "Tarefas atribuídas, prazos, mensagens e comentários. Só se esse aviso não tiver ido logo por email.") +
       '</div><p class="nota-tab">Os lembretes de eventos e as datas de seguros e viaturas do próprio dia (ou em atraso) chegam sempre, mesmo nas horas de sossego.</p></section>';
   }

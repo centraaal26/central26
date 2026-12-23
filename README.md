@@ -491,6 +491,13 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-z. Aviso das pendências e resumo da semana (v1.64)
+1. Corre `supabase/68-avisos-pendentes-resumo-semana.sql`.
+- **Toda a gente:** nos dias úteis, às 9h, uma notificação no telemóvel e no computador com as tarefas em atraso e as de hoje, e a mais atrasada pelo nome. Na Logística conta também as encomendas por preparar. Só chega quando há alguma coisa. Em **Mais → Quando recebo avisos** cada pessoa desliga o aviso ou muda a hora.
+- **CEO:** à segunda-feira, às 8h, o resumo da semana anterior: tarefas concluídas e em atraso (por pessoa), encomendas novas e entregues, loja online, leituras de caixa das barbearias e stock a repor.
+- As notificações só chegam aos aparelhos onde a pessoa tocou em **Ativar**. Enquanto não o fizer, o Início mostra um convite para ativar nesse aparelho (pode adiar 7 dias).
+- Para testar com uma pessoa, no SQL Editor: `select public.avisos_pendentes('<id do perfil>');` ou `select public.resumo_semanal('<id do perfil>');`.
+
 ### 3z-y. Ler caixas com a câmara (Stocks, v1.63)
 1. Corre `supabase/67-stocks-codigos-barras.sql` (colunas `ean`, `codigo_caixa` e `unidades_caixa` nos produtos do stock).
 - Em cada produto do stock: **Código de barras** (do produto), **Código da caixa** (se a etiqueta da caixa tiver outro) e **Unidades por caixa**.

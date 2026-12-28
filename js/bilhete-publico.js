@@ -87,6 +87,8 @@
         '<div class="b-tit">' + (b.titular ? '<span class="b-rot">Nome</span>' : "") + nome + "</div>" +
         '<div class="b-qr">' + qr(b.codigo) + (selo ? '<div class="b-selo"><span>' + selo + "</span></div>" : "") + "</div>" +
         '<div class="b-codl">Código</div><div class="b-cod">' + esc(codigoVisivel(b.codigo)) + "</div>" +
+        (b.titular && b.estado !== "cancelado" && !b.usado ? '<div class="b-partilha"><button type="button" class="b-conf" data-n="' + b.n + '">Partilhar que vou</button>' +
+          '<p class="b-conf-nota">Cria uma imagem «Confirmado» com o seu nome, para partilhar nas redes. A imagem não leva o código QR.</p></div>' : "") +
         '<img class="b-carimbo" src="img/twentysix-selo-branco.png" alt="" width="480" height="299"></section>';
     }).join("") + "</div>";
     h += '<div class="aviso dicas-bloco"><p class="dicas-t">Como entrar</p><ol class="dicas">' +
@@ -98,6 +100,7 @@
     raiz.innerHTML = h;
     document.getElementById("imprimir").addEventListener("click", function () { window.print(); });
     Array.prototype.forEach.call(document.querySelectorAll(".b-form"), function (f) { f.addEventListener("submit", guardarNome); });
+    Array.prototype.forEach.call(document.querySelectorAll(".b-conf"), function (bt) { bt.addEventListener("click", partilhar); });
     var fi = document.getElementById("inq"); if (fi) fi.addEventListener("submit", enviarInquerito);
     document.title = d.evento + " · Bilhetes";
   }
@@ -149,6 +152,106 @@
       atual.bilhetes.forEach(function (b) { if (String(b.n) === f.dataset.n) b.titular = r.titular; });
       mostrar(atual);
     }).catch(function () { err.textContent = "Sem ligação. Tente outra vez."; btn.disabled = false; btn.textContent = "Confirmar"; });
+  }
+
+  /* ---- v1.67 · imagem «Confirmado» para partilhar (story 1080×1920, sem o QR) ---- */
+  function carregarImg(src) {
+    return new Promise(function (ok) {
+      if (!src) { ok(null); return; }
+      var i = new Image(); i.crossOrigin = "anonymous";
+      i.onload = function () { ok(i); }; i.onerror = function () { ok(null); }; i.src = src;
+    });
+  }
+  function caber(ctx, txt, peso, max, larg) { // maior letra (até max) em que o texto cabe numa linha
+    var s = max;
+    for (; s > 36; s -= 4) { ctx.font = peso + " " + s + 'px "PT Sans Narrow", sans-serif'; if (ctx.measureText(txt).width <= larg) break; }
+    return s;
+  }
+  function linhas(ctx, txt, larg) {
+    var pal = String(txt).split(/\s+/), r = [], l = "";
+    pal.forEach(function (p) { var t = l ? l + " " + p : p; if (ctx.measureText(t).width > larg && l) { r.push(l); l = p; } else l = t; });
+    if (l) r.push(l);
+    return r;
+  }
+  function espacado(ctx, txt, x, y, esp) { // texto com espaço entre letras (o canvas nem sempre o tem)
+    if ("letterSpacing" in ctx) { ctx.letterSpacing = esp + "px"; ctx.fillText(txt, x, y); ctx.letterSpacing = "0px"; return ctx.measureText(txt).width + esp * txt.length; }
+    var w = 0; for (var i = 0; i < txt.length; i++) { ctx.fillText(txt[i], x + w, y); w += ctx.measureText(txt[i]).width + esp; }
+    return w;
+  }
+  function imagemConfirmado(d, b) {
+    var W = 1080, H = 1920, M = 90;
+    var cores = d.cores || {}, cor = /^#[0-9A-Fa-f]{6}$/.test(cores[b.fase] || "") ? cores[b.fase] : "#BA3A84";
+    var cr = parseInt(cor.slice(1, 3), 16), cg = parseInt(cor.slice(3, 5), 16), cb = parseInt(cor.slice(5, 7), 16);
+    var tintaFase = 0.299 * cr + 0.587 * cg + 0.114 * cb > 160 ? "#0A0A0A" : "#FFFFFF";
+    var src = d.imagem ? (/^https:\/\//.test(d.imagem) ? d.imagem : d.imagem.replace(/^\/+/, "")) : "";
+    var fontes = document.fonts ? Promise.all(['700 100px "PT Sans Narrow"', '400 40px "PT Sans"'].map(function (f) { return document.fonts.load(f); })).catch(function () {}) : Promise.resolve();
+    return Promise.all([carregarImg(src), fontes]).then(function (r) {
+      var img = r[0], cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      var ctx = cv.getContext("2d");
+      ctx.fillStyle = "#0A0A0A"; ctx.fillRect(0, 0, W, H);
+      if (img) { // a imagem do evento em cima, a desvanecer para o fundo
+        var ih = 1100, esc2 = Math.max(W / img.width, ih / img.height), dw = img.width * esc2, dh = img.height * esc2;
+        ctx.drawImage(img, (W - dw) / 2, (ih - dh) * 0.35, dw, dh);
+        var g = ctx.createLinearGradient(0, 740, 0, ih); g.addColorStop(0, "rgba(10,10,10,0)"); g.addColorStop(1, "rgba(10,10,10,1)");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, ih + 2);
+      } else {
+        ctx.fillStyle = "#F2F2F2"; ctx.font = '700 ' + caber(ctx, d.evento.toUpperCase(), "700", 150, W - 2 * M) + 'px "PT Sans Narrow", sans-serif';
+        ctx.textBaseline = "alphabetic"; ctx.fillText(d.evento.toUpperCase(), M, 760);
+      }
+      ctx.textBaseline = "top";
+      var y = 1000;
+      // fase e número
+      var fase = String(b.fase || "Bilhete").toUpperCase();
+      ctx.font = '700 30px "PT Sans Narrow", sans-serif';
+      var wf = ctx.measureText(fase).width + 4 * fase.length + 44;
+      ctx.fillStyle = cor; ctx.fillRect(M, y, wf, 54);
+      ctx.fillStyle = tintaFase; espacado(ctx, fase, M + 22, y + 11, 4);
+      ctx.fillStyle = "#BDBDBD"; espacado(ctx, "BILHETE Nº " + String(b.n).padStart(2, "0") + " / " + b.de, M + wf + 20, y + 11, 4);
+      y += 90;
+      ctx.fillStyle = "#FFFFFF"; ctx.font = '700 ' + caber(ctx, "CONFIRMADO", "700", 176, W - 2 * M) + 'px "PT Sans Narrow", sans-serif';
+      ctx.fillText("CONFIRMADO", M - 4, y); y += 172;
+      // nome (até 2 linhas)
+      var nome = String(b.titular || "").toUpperCase(), sn = caber(ctx, nome, "700", 84, W - 2 * M);
+      ctx.font = '700 ' + Math.max(sn, 60) + 'px "PT Sans Narrow", sans-serif';
+      linhas(ctx, nome, W - 2 * M).slice(0, 2).forEach(function (l) { ctx.fillText(l, M, y); y += Math.max(sn, 60) * 1.05; });
+      y += 46;
+      // picotado do bilhete
+      ctx.strokeStyle = "#3A3A3A"; ctx.lineWidth = 3; ctx.setLineDash([12, 10]);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = cor; [0, W].forEach(function (x) { ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.fill(); });
+      y += 48;
+      // data, portas e local
+      var q = quando(d.inicio) || {};
+      var col = function (x, rot, val) { ctx.fillStyle = "#9A9A9A"; ctx.font = '400 24px "PT Sans", sans-serif'; espacado(ctx, rot, x, y, 3);
+        ctx.fillStyle = "#FFFFFF"; ctx.font = '700 46px "PT Sans Narrow", sans-serif'; ctx.fillText(val, x, y + 36); };
+      if (q.curta) col(M, "DATA", q.curta);
+      if (q.hora) col(M + 470, String(d.inicio_texto || "Início").toUpperCase(), q.hora.replace(":", "H"));
+      y += 120;
+      if (d.local) {
+        ctx.fillStyle = "#9A9A9A"; ctx.font = '400 24px "PT Sans", sans-serif'; espacado(ctx, "LOCAL", M, y, 3); y += 36;
+        ctx.fillStyle = "#FFFFFF"; ctx.font = '700 42px "PT Sans Narrow", sans-serif';
+        linhas(ctx, String(d.local).toUpperCase(), W - 2 * M).slice(0, 3).forEach(function (l) { ctx.fillText(l, M, y); y += 48; });
+      }
+      ctx.fillStyle = "#FFFFFF"; ctx.font = '700 34px "PT Sans Narrow", sans-serif';
+      espacado(ctx, "@TWENTYSIX.PT", M, H - 150, 3);
+      return new Promise(function (ok) { cv.toBlob(function (bl) { ok(bl); }, "image/png"); });
+    });
+  }
+  function partilhar(e) {
+    var bt = e.currentTarget, b = (atual.bilhetes || []).filter(function (x) { return String(x.n) === bt.dataset.n; })[0];
+    if (!b) return;
+    var rot = bt.textContent; bt.disabled = true; bt.textContent = "A preparar a imagem…";
+    imagemConfirmado(atual, b).then(function (bl) {
+      if (!bl) throw new Error("sem imagem");
+      var nomeF = "confirmado-" + String(atual.evento || "evento").toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + b.n + ".png";
+      var f = null; try { f = new File([bl], nomeF, { type: "image/png" }); } catch (x) { f = null; }
+      if (f && navigator.canShare && navigator.canShare({ files: [f] })) {
+        return navigator.share({ files: [f], title: atual.evento + " · Confirmado" }).catch(function () {});
+      }
+      var u = URL.createObjectURL(bl), a = document.createElement("a"); a.href = u; a.download = nomeF;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+    }).catch(function () { alert("Não foi possível criar a imagem neste aparelho."); })
+      .then(function () { bt.disabled = false; bt.textContent = rot; });
   }
 
   function carregar() {

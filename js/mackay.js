@@ -87,9 +87,12 @@ export function criarMackay(ctx) {
     h += '<div class="acts mk66-acts">' + (a.estado === "sugerida" ? (!a.preparada_em
       ? '<button class="btn pri" data-acao="mk66-preparar" data-id="' + a.id + '"' + (prep ? " disabled" : "") + ">" + I.ia + (prep ? "A preparar (pode levar 1 minuto)…" : ["primeiro", "lead", "tech"].includes(a.tipo) ? "Analisar e preparar" : "Preparar abordagem") + "</button>"
       : '<button class="btn sec" data-acao="mk66-preparar" data-id="' + a.id + '"' + (prep ? " disabled" : "") + ">" + (prep ? "A preparar…" : "Preparar de novo") + "</button>") +
-      '<button class="btn pri" data-acao="mk66-feita" data-id="' + a.id + '">' + I.tarefas + "Feita</button>" +
+      '<button class="btn ' + (M.aCorrer === String(a.id) ? "sec" : "pri") + '" data-acao="mk66-correu" data-id="' + a.id + '">' + I.tarefas + "Feita</button>" +
       '<button class="btn sec" data-acao="mk66-ignorar" data-id="' + a.id + '">Hoje não</button>'
       : '<button class="btn sec" data-acao="mk66-repor" data-id="' + a.id + '">Voltar a sugerida</button>') + "</div>";
+    if (M.aCorrer === String(a.id) && a.estado === "sugerida" && ctx.rapido)
+      h += ctx.rapido({ chave: "mk-" + a.id, clienteId: a.cliente_id, extra: 'data-mk="' + esc(a.id) + '"' }) +
+        '<p class="mk66-so"><button class="c-link" data-acao="mk66-feita" data-id="' + a.id + '">Marcar só como feita e abrir a ficha</button></p>';
     return h + "</article>";
   }
 
@@ -197,10 +200,10 @@ export function criarMackay(ctx) {
     } catch (e) { falha(e); }
     M.aProcurar = false; render();
   }
-  async function marcar(id, estado) {
+  async function marcar(id, estado, silencioso) {
     const a = M.lista.find((x) => x.id === id); if (!a) return;
-    const antes = a.estado; a.estado = estado; render();
-    try { await api.crm.abordagens.estado(id, estado); if (estado === "feita") { toast("Regista o contacto na ficha do cliente"); abrir({ tipo: "cliente", id: a.cliente_id }); } }
+    const antes = a.estado; a.estado = estado; if (M.aCorrer === String(id)) M.aCorrer = null; render();
+    try { await api.crm.abordagens.estado(id, estado); if (estado === "feita" && !silencioso) { toast("Regista o contacto na ficha do cliente"); abrir({ tipo: "cliente", id: a.cliente_id }); } }
     catch (e) { a.estado = antes; render(); falha(e); }
   }
   async function pesquisar(id) {
@@ -218,6 +221,7 @@ export function criarMackay(ctx) {
     switch (acao) {
       case "mk66-preparar": preparar(id); return true;
       case "mk66-feita": marcar(id, "feita"); return true;
+      case "mk66-correu": M.aCorrer = M.aCorrer === String(id) ? null : String(id); render(); return true;
       case "mk66-ignorar": marcar(id, "ignorada"); return true;
       case "mk66-repor": marcar(id, "sugerida"); return true;
       case "mk66-recarregar": M.estado = "por-carregar"; carregar(); return true;
@@ -254,5 +258,5 @@ export function criarMackay(ctx) {
   const mudar = () => false;
   function reiniciar() { Object.assign(M, { estado: "por-carregar", dia: "", lista: [], perfis: {}, aPreparar: new Set(), aPesquisar: new Set(), aberto: {}, grupos: {} }); }
 
-  return { vista, blocoInicio, seccao, clique, escrever, mudar, reiniciar, carregar, contagem: () => (M.estado === "pronto" ? pendentes().length : 0) };
+  return { vista, blocoInicio, seccao, clique, escrever, mudar, reiniciar, carregar, contagem: () => (M.estado === "pronto" ? pendentes().length : 0), feita: (id) => marcar(id, "feita", true) };
 }

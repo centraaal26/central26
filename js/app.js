@@ -1991,10 +1991,10 @@ const AV = criarAvaliacao({ S, api, esc, I, toast, falha, render, agendarRender,
 const CH = criarChamadas({ S, api, esc, I, toast, falha, render, renderPainel, criarTarefa, nomeDe });
 const LOJ = criarLojas({ S, api, esc, I, toast, falha, render, renderPainel, abrir, nomeDe, ativos, podeFinanceiro, vistaEstat: () => ESTAT.vista(), vistaCaixa: (l) => BAR.vistaCaixa(l), podeCaixa: (l) => BAR.podeCaixa(l) });
 const PF = criarProformas({ S, api, esc, I, toast, falha, render, renderPainel, abrir, nomeDe, ativos, podeCrm, carregarCrm: () => CRM.carregar(), aoFaturar: () => { if (LOG.estado() !== "por-carregar") LOG.carregar(); } });
-const MCK = criarMackay({ S, api, esc, I, toast, falha, render, renderPainel, abrir, recarregarCrm: () => CRM.carregar() });
+const MCK = criarMackay({ S, api, esc, I, toast, falha, render, renderPainel, abrir, recarregarCrm: () => CRM.carregar(), rapido: (o) => CRM.rapido(o) });
 const LOJW = criarLojaOnline({ S, api, esc, I, toast, falha, render });
 const MC = criarMeusClientes({ S, api, esc, I, toast, falha, agendarRender, renderPainel, abrir, nomeDe, podeCrm });
-const CRM = criarCrm({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, nomeDe, ativos, av, criarTarefa, $, abordar: MCK, chamadas: CH, loja: LOJW, credito: CR, vistaProformas: () => PF.vista(), extraCliente: (c) => PF.blocoCliente(c) + (podeAcademy(S.eu) ? ACA.blocoCliente(c) : "") });
+const CRM = criarCrm({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, nomeDe, ativos, av, criarTarefa, $, abordar: MCK, prospecao: () => PRS, chamadas: CH, loja: LOJW, credito: CR, vistaProformas: () => PF.vista(), extraCliente: (c) => PF.blocoCliente(c) + (podeAcademy(S.eu) ? ACA.blocoCliente(c) : "") });
 const CHAT = criarChat({ S, api, esc, I, toast, falha, render, agendarRender, nomeDe, ativos, av, $, novaTarefa: (d) => abrir({ tipo: "nova", marca: "grupo", freq: "unica", ...d }) });
 const AGENDA = criarAgenda({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, abrirTarefa, $ });
 const LOG = criarLogistica({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, crm: () => CRM, pf: () => PF, podeCrm, stk: () => (podeStocks(S.eu) ? STK : null), $ });

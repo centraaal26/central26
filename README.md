@@ -491,6 +491,15 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-zb. Comercial mais simples: Hoje, registo rápido e aprovar em sequência (v1.66)
+1. Corre `supabase/69-crm-resultado-contacto.sql` (coluna `resultado` nos contactos do CRM).
+- **Hoje** é o primeiro separador do Comercial: seguimentos com data de hoje ou atrasados, propostas da Prospeção por aprovar, clientes a contactar (reposição) e o «Abordar hoje», tudo numa página. Proformas, Loja online, Simulador 26 Tech e Importar passaram para **Mais**.
+- **Como correu?** Em cada contacto escolhe-se o resultado com um toque: Fez encomenda, Interessado, Pediu catálogo ou preços, Sem resposta, Voltar a contactar, Marcou visita ou Não interessado. Aparece na ficha do cliente, depois de enviar um WhatsApp na lista «Clientes a contactar», em «Registar» nos seguimentos e em «Feita» no «Abordar hoje».
+  - **Fez encomenda** regista o contacto, passa o cliente a «Cliente» e abre logo a encomenda nova com o cliente preenchido.
+  - Sem resposta marca «Tentar outra vez» daqui a 2 dias úteis; Interessado, «Voltar a falar» daqui a 3; Pediu catálogo, «Enviar catálogo ou preços» hoje; Voltar a contactar e Marcou visita pedem a data.
+  - O registo completo (notas, próximo passo e tarefa) continua na ficha, em «Registo completo».
+- **Prospeção:** a proposta aberta mostra «Proposta X de N por aprovar». Depois de rejeitar, de enviar o email ou de carregar em «Já enviei», abre logo a seguinte. «Saltar para a seguinte» passa à frente sem decidir.
+
 ### 3z-za. WhatsApp no computador (v1.65)
 - No computador, o primeiro clique num botão «WhatsApp» pergunta como se abre: **App do WhatsApp** (abre a app do computador, mesmo que esteja fechada, sem abrir separadores) ou **WhatsApp Web** (abre sempre no mesmo separador, em vez de um novo por cada envio). A escolha fica guardada nesse computador e muda-se em **Mais → WhatsApp neste computador**.
 - No telemóvel nada muda: abre a app do WhatsApp.

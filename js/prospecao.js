@@ -67,6 +67,16 @@ export function criarProspecao(ctx) {
   const pode = () => podeProspecao(S.eu);
   const aprova = () => !!S.eu && (eGestor(S.eu) || (R.cfg?.aprovadores || []).includes(S.eu.id));
   const lista = (estado) => Object.values(R.propostas).filter((p) => p.estado === estado);
+  // v1.66: aprovar em sequência. A ordem é a mesma da lista «Por aprovar».
+  const ordemPendentes = () => lista("pendente").sort((a, b) => String(b.semana).localeCompare(String(a.semana)) || (lead(a)?.nome || "").localeCompare(lead(b)?.nome || "", "pt"));
+  function seguinte(atualId, saltar) {
+    const l = ordemPendentes(), i = l.findIndex((x) => x.id === atualId);
+    const resto = l.filter((x) => x.id !== atualId);
+    if (!resto.length) { fechar(); render(); if (!saltar) toast("Não há mais propostas por aprovar."); return; }
+    const pos = i >= 0 ? i : Math.min(R.seqIdx ?? 0, resto.length - 1);
+    const prox = i >= 0 ? (l[i + 1] || resto[0]) : resto[pos] || resto[0];
+    R.rejeitar = false; abrir({ tipo: "proposta", id: prox.id });
+  }
   const lead = (p) => R.leads[p.cliente_id] || S.crm?.clientes?.[p.cliente_id] || null;
   const pillCanal = (c) => (c ? '<span class="prs-canal c-' + c + '">' + esc(CANAIS[c] || c) + "</span>" : "");
   const pillTipo = (p) => (TIPOS_PR[p.tipo] ? '<span class="prs-tipo">' + TIPOS_PR[p.tipo] + "</span>" : "");
@@ -322,7 +332,12 @@ export function criarProspecao(ctx) {
     const p = R.propostas[a.id];
     if (!p) return mold(topo() + (R.estado === "pronto" ? '<div class="vazio"><h3>Esta proposta já não existe</h3></div>' : '<div class="esqueleto"><i style="width:60%"></i></div>'));
     const c = lead(p) || { nome: "Barbearia", id: p.cliente_id }, can = canaisDe(c), ap = aprova(), editavel = ap && ["pendente", "aprovada"].includes(p.estado);
-    let h = topo() + '<div class="prs-p-cab"><h2>' + esc(c.nome) + "</h2>" + pillTipo(p) + pillEstado(p.estado) + pillResp(p) + "</div>" +
+    let h = topo();
+    if (p.estado === "pendente" && ap) {
+      const l = ordemPendentes(), i = l.findIndex((x) => x.id === p.id); R.seqIdx = i;
+      if (l.length > 1) h += '<div class="prs-seq"><span>Proposta <b>' + (i + 1) + "</b> de " + l.length + " por aprovar</span>" + '<button class="c-link" data-acao="prs-saltar">Saltar para a seguinte ›</button></div>';
+    }
+    h += '<div class="prs-p-cab"><h2>' + esc(c.nome) + "</h2>" + pillTipo(p) + pillEstado(p.estado) + pillResp(p) + "</div>" +
       '<p class="muted prs-p-sub">' + esc(local(c)) + (c.zona_codigo ? " · zona " + esc(c.zona_codigo) : "") + (c.prioridade ? " · prioridade " + esc(c.prioridade) : "") + (c.score != null ? " · score " + c.score : "") +
       (demo ? "" : ' · <button class="c-link" data-acao="prs-cliente" data-id="' + esc(c.id) + '">Ver a ficha no CRM</button>') + "</p>";
     if (p.estado === "a_gerar") return mold(h + '<div class="aviso">' + (p.erro ? "A tentar outra vez: " + esc(p.erro) : "O agente está a preparar esta proposta. Aparece aqui assim que estiver pronta.") + '</div><div class="esqueleto"><i style="width:70%"></i><i style="width:50%"></i></div>');
@@ -387,7 +402,7 @@ export function criarProspecao(ctx) {
       const novo = await api.prs.decidir(p.id, "aprovar", campos);
       R.propostas[p.id] = { ...p, ...novo, destino: can[campos.canal] || p.destino };
       if (campos.canal === "email") {
-        try { R.propostas[p.id] = { ...R.propostas[p.id], ...(await api.prs.enviarEmail(p.id)) }; toast("Email enviado a " + c.nome + ". Ficou registado no CRM."); }
+        try { R.propostas[p.id] = { ...R.propostas[p.id], ...(await api.prs.enviarEmail(p.id)) }; toast("Email enviado a " + c.nome + ". Ficou registado no CRM."); R.ocupado = false; render(); seguinte(p.id); return; }
         catch (e) { toast("Aprovada, mas o email não saiu: " + (e.message || e), true); }
       } else if (campos.canal === "instagram") toast("Mensagem copiada. Cola-a na conversa do Instagram e envia; depois carrega em «Já enviei».");
       else toast(campos.canal === "telefone" ? "Liga e, no fim, carrega em «Já liguei»." : "Envia a mensagem no WhatsApp e, depois, carrega em «Já enviei».");
@@ -432,10 +447,11 @@ export function criarProspecao(ctx) {
       }
       case "prs-abrir-canal": if (p && rasc(p).canal === "instagram") navigator.clipboard?.writeText(camposAtuais(p).mensagem).catch(() => {}); return true;
       case "prs-enviar": if (p && !R.ocupado) { R.ocupado = "enviar"; renderPainel(true); api.prs.enviarEmail(p.id).then((x) => { R.propostas[p.id] = { ...p, ...x }; toast("Email enviado. Ficou registado no CRM."); }).catch(falha).finally(() => { R.ocupado = false; render(); renderPainel(true); }); } return true;
-      case "prs-feito": if (p) api.prs.registarEnvio(p.id, CANAIS[p.canal]).then((x) => { R.propostas[p.id] = { ...p, ...x }; const c = lead(p); if (c) c.etapa = c.etapa === "lead" ? "contactado" : c.etapa; toast("Registado no CRM: " + (c?.nome || "barbearia") + " passou a «Contactado», com o seguimento da visita."); render(); renderPainel(true); }).catch(falha); return true;
+      case "prs-feito": if (p) api.prs.registarEnvio(p.id, CANAIS[p.canal]).then((x) => { R.propostas[p.id] = { ...p, ...x }; const c = lead(p); if (c) c.etapa = c.etapa === "lead" ? "contactado" : c.etapa; toast("Registado no CRM: " + (c?.nome || "barbearia") + " passou a «Contactado», com o seguimento da visita."); render(); if (ordemPendentes().length && aprova()) seguinte(p.id); else renderPainel(true); }).catch(falha); return true;
+      case "prs-saltar": if (p) seguinte(p.id, true); return true;
       case "prs-rejeitar": R.rejeitar = true; renderPainel(true); setTimeout(() => $("#prs-motivo")?.focus(), 30); return true;
       case "prs-rejeitar-nao": R.rejeitar = false; renderPainel(true); return true;
-      case "prs-rejeitar-sim": if (p) api.prs.decidir(p.id, "rejeitar", { motivo: $("#prs-motivo")?.value.trim() || "" }).then((x) => { R.propostas[p.id] = { ...p, ...x }; R.rejeitar = false; render(); renderPainel(true); toast("Proposta rejeitada."); }).catch(falha); return true;
+      case "prs-rejeitar-sim": if (p) api.prs.decidir(p.id, "rejeitar", { motivo: $("#prs-motivo")?.value.trim() || "" }).then((x) => { R.propostas[p.id] = { ...p, ...x }; R.rejeitar = false; render(); toast("Proposta rejeitada."); seguinte(p.id); }).catch(falha); return true;
       case "prs-respondeu": if (p && !R.ocupado) {
         R.ocupado = "respondeu";
         api.prs.respondeu(p.id, ($("#prs-resposta")?.value || "").trim()).then((x) => {
@@ -514,5 +530,6 @@ export function criarProspecao(ctx) {
   function reiniciar() { if (desligar) { desligar(); desligar = null; } resumo = "por-carregar"; Object.assign(R, { estado: "por-carregar", cfg: null, propostas: {}, balancos: [], zonas: [], leads: {}, rasc: {}, imp: null, excl: null, ocupado: false, rejeitar: false }); }
 
   const hashAtual = () => "#prospecao" + (R.tab && R.tab !== "propostas" ? "-" + R.tab : "");
-  return { vista, painel, clique, escrever, mudar, submeter: async () => false, carregar, blocoInicio, contagem, reiniciar, estado: () => R.estado, hashAtual };
+  const comecar = async () => { if (R.estado !== "pronto") await Promise.resolve(carregar()).catch(() => {}); const l = ordemPendentes(); if (l.length) { R.rejeitar = false; abrir({ tipo: "proposta", id: l[0].id }); } else toast("Não há propostas por aprovar."); };
+  return { vista, painel, clique, escrever, mudar, submeter: async () => false, carregar, blocoInicio, contagem, reiniciar, estado: () => R.estado, hashAtual, comecar };
 }

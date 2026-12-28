@@ -403,6 +403,7 @@ export function criarDemo() {
           for (const i of itens) { const b = d().bilhetes.find((x) => x.id === i.id); if (!b) continue; if (b.entrada_em) conflitos.push({ id: b.id, titular: b.titular, motivo: "ja_entrou", entrada_em: b.entrada_em }); else { Object.assign(b, { entrada_em: i.em, entrada_por: euId, entrada_modo: "sem_rede" }); n++; } }
           return { registadas: n, conflitos };
         },
+        async sorteio() { return [{ numero: "10901", bilhetes: 2, codigo: "COLEGA-EXEMP", colegas: 1, entradas: 3, titulares: "Cliente Exemplo, Amigo Exemplo" }, { numero: "10902", bilhetes: 1, codigo: "COLEGA-DEMO2", colegas: 0, entradas: 1, titulares: "Outro Exemplo" }]; },
         async vendas(evento) {
           const B = d().bilhetes.filter((b) => b.evento_id === evento && b.estado === "valido"), P = d().pedidos;
           const ped = (b) => P.find((p) => p.id === b.pedido_id);

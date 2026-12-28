@@ -91,6 +91,10 @@
           '<p class="b-conf-nota">Cria uma imagem «Confirmado» com o seu nome, para partilhar nas redes. A imagem não leva o código QR.</p></div>' : "") +
         '<img class="b-carimbo" src="img/twentysix-selo-branco.png" alt="" width="480" height="299"></section>';
     }).join("") + "</div>";
+    if (d.colega && d.colega.codigo) h += '<div class="aviso colega"><p class="dicas-t">Venha com um colega</p>' +
+      "<p>Com este código, o seu colega tem " + esc(d.colega.pct) + " % de desconto no bilhete. Por cada colega que o usar, ganha uma entrada extra no sorteio.</p>" +
+      '<p class="colega-cod">' + esc(d.colega.codigo) + '</p><div class="acoes"><button type="button" id="copiar-colega">Copiar o código</button></div>' +
+      (d.colega.colegas ? '<p class="pe">' + (d.colega.colegas === 1 ? "1 colega já usou o seu código." : d.colega.colegas + " colegas já usaram o seu código.") + "</p>" : "") + "</div>";
     h += '<div class="aviso dicas-bloco"><p class="dicas-t">Como entrar</p><ol class="dicas">' +
       "<li>Cada bilhete é pessoal e fica em nome de quem o vai usar.</li>" +
       "<li>Leve o documento de identificação: o nome é confirmado à entrada.</li>" +
@@ -101,6 +105,12 @@
     document.getElementById("imprimir").addEventListener("click", function () { window.print(); });
     Array.prototype.forEach.call(document.querySelectorAll(".b-form"), function (f) { f.addEventListener("submit", guardarNome); });
     Array.prototype.forEach.call(document.querySelectorAll(".b-conf"), function (bt) { bt.addEventListener("click", partilhar); });
+    var cc = document.getElementById("copiar-colega");
+    if (cc) cc.addEventListener("click", function () {
+      var t = d.colega.codigo, feito = function () { cc.textContent = "Código copiado"; setTimeout(function () { cc.textContent = "Copiar o código"; }, 2500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(feito, function () { window.prompt("Copie o código:", t); });
+      else window.prompt("Copie o código:", t);
+    });
     var fi = document.getElementById("inq"); if (fi) fi.addEventListener("submit", enviarInquerito);
     document.title = d.evento + " · Bilhetes";
   }

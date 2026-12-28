@@ -10,8 +10,8 @@
 //     no momento e não fica guardado. Precisa de RESEND_BILHETES_KEY (só bilhetes) ou RESEND_API_KEY (também os avisos da equipa); opcionais BILHETES_REMETENTE e BILHETES_RESPONDER_PARA.
 // As chaves ficam só nos Secrets da função (nunca no código):
 //   WOO_URL      endereço do site (https://twentysix.pt)
-//   WOO_CHAVE    chave do consumidor (ck_…)
-//   WOO_SEGREDO  segredo do consumidor (cs_…)
+//   WOO_CHAVE    chave do consumidor (começa por «ck»)
+//   WOO_SEGREDO  segredo do consumidor (começa por «cs»)
 // O relógio entra com o segredo_webhook; o resto exige sessão da direção ou de quem trata de encomendas.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { enviarEmail, enviarInquerito, dataLonga, hora, chaveEmail, paginaBilhetes, type TipoEmail } from "./bilhetes.ts";
@@ -143,6 +143,11 @@ async function guardarEncomenda(o: Obj, mapa: Map<number, string | null>, cfg: O
     bilhetes = ((r || []) as Obj[]).filter((x) => x.novo).length;
   }
   if (deBilhete.length && ["cancelled", "refunded", "failed"].includes(linha.estado)) await admin.rpc("ev_cancelar_pedido", { p_woo: linha.woo_id });
+  // v1.68: códigos usados na encomenda (para o código do colega e o sorteio)
+  if (deBilhete.length) {
+    const cupoes = ((o.coupon_lines || []) as Obj[]).map((c) => txt(c.code, 40).toUpperCase()).filter(Boolean);
+    if (cupoes.length) await admin.from("ev_pedidos").update({ cupoes }).eq("woo_id", linha.woo_id);
+  }
   // cancelada ou reembolsada no site antes de seguir → cancela na Central (o envio na Nacex é cancelado pela base de dados)
   if (ja?.encomenda_id && ["cancelled", "refunded", "failed"].includes(linha.estado)) {
     const { data: e } = await admin.from("log_encomendas").select("id, numero, estado, notas").eq("id", ja.encomenda_id).maybeSingle();
@@ -171,6 +176,37 @@ async function sincronizar(cfg: Obj) {
   }
   await admin.from("woo_config").update({ ultima_sinc: inicio, ultimo_ok: inicio, ultimo_erro: "" }).eq("id", 1);
   return { vistas, criadas, canceladas, bilhetes };
+}
+
+// ---------- v1.68: código do colega de cada encomenda de bilhetes (cupão no site) ----------
+const LETRAS_COLEGA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function codigoColega() { const a = new Uint8Array(5); crypto.getRandomValues(a); return "COLEGA-" + Array.from(a, (x) => LETRAS_COLEGA[x % LETRAS_COLEGA.length]).join(""); }
+async function garantirColegas() {
+  const { data: evs } = await admin.from("ev_eventos").select("id, nome, prefixo, inicio, colega_pct").eq("ativo", true).eq("colega_ativo", true);
+  let n = 0;
+  for (const e of (evs || []) as Obj[]) {
+    if (e.inicio && new Date(e.inicio) < new Date()) continue;
+    const { data: ps } = await admin.from("ev_pedidos").select("id, numero").eq("evento_id", e.id).eq("origem", "site").eq("estado", "ativo").is("cupao_colega", null).gt("woo_id", 0).limit(6);
+    if (!ps?.length) continue;
+    // os bilhetes do evento no site: os artigos cujo nome começa pelo prefixo
+    const { dados: prods } = await woo("GET", "products", { search: e.prefixo, per_page: 50, status: "any" });
+    const ids = ((prods || []) as Obj[]).filter((x) => String(x.name || "").toLowerCase().startsWith(String(e.prefixo).toLowerCase())).map((x) => Number(x.id)).filter(Boolean);
+    if (!ids.length) continue;
+    const fim = e.inicio ? new Date(new Date(e.inicio).getTime() + 864e5).toISOString().slice(0, 10) : null;
+    for (const p of ps as Obj[]) {
+      for (let t = 0; t < 3; t++) {
+        const codigo = codigoColega();
+        try {
+          await woo("POST", "coupons", {}, { code: codigo, discount_type: "percent", amount: String(e.colega_pct || 5), product_ids: ids, individual_use: true,
+            ...(fim ? { date_expires: fim } : {}), description: txt(e.nome, 80) + " · código do colega da encomenda #" + p.numero });
+        } catch (x) { if (/exist/i.test(String((x as Error)?.message || x))) continue; throw x; }
+        const { error } = await admin.from("ev_pedidos").update({ cupao_colega: codigo }).eq("id", p.id).is("cupao_colega", null);
+        if (error) throw new Error(error.message);
+        n++; break;
+      }
+    }
+  }
+  return n;
 }
 
 // ---------- bilhetes: email ao cliente com os QR, o PDF e o link ----------
@@ -318,9 +354,10 @@ Deno.serve(async (req) => {
       if (!cfg.ativo) return json({ ok: true, desligada: true });
       const r = await sincronizar(cfg);
       const concluidas = await concluir(cfg);
+      const colegas = await garantirColegas().catch((e) => ({ erro: String((e as Error)?.message || e) }));
       const bilhetes_enviados = await envioAutomatico(cfg);
       const avisos = await avisosEventos().catch((e) => ({ erro: String((e as Error)?.message || e) }));
-      return json({ ok: true, ...r, concluidas, bilhetes_enviados, avisos });
+      return json({ ok: true, ...r, concluidas, colegas, bilhetes_enviados, avisos });
     }
 
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");

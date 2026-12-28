@@ -94,11 +94,11 @@ export function criarEventos(ctx) {
     h += '<p class="ev-info"><b>' + esc(e.nome) + "</b>" + (e.inicio ? " · " + esc(new Date(e.inicio).toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })) + " · " + esc((e.inicio_texto || "Início").toLowerCase()) + " às " + esc(hora(e.inicio)) : (g() ? ' · <span class="muted">sem data definida</span>' : "")) + (e.local ? " · " + esc(e.local) : "") + "</p>";
     h += '<div class="resumo-crm ev-kpis"><div class="kpi"><span>Bilhetes vendidos</span><b>' + c.total + '</b></div><div class="kpi"><span>Já entraram</span><b>' + c.entraram + '</b></div><div class="kpi"><span>Por entrar</span><b>' + (c.total - c.entraram) + "</b></div>" +
       (c.cancelados ? '<div class="kpi"><span>Cancelados</span><b>' + c.cancelados + "</b></div>" : "") + "</div>";
-    const tabs = [["vendas", "Bilhetes"], ["aovivo", "Ao vivo"], ...(g() ? [["receitas", "Vendas"], ["inquerito", "Inquérito"], ["definicoes", "Definições"]] : [])];
+    const tabs = [["vendas", "Bilhetes"], ["aovivo", "Ao vivo"], ...(g() ? [["receitas", "Vendas"], ["sorteio", "Sorteio"], ["inquerito", "Inquérito"], ["definicoes", "Definições"]] : [])];
     h += '<div class="tabs" role="tablist">' + tabs.map(([k, r]) => '<button class="tab" role="tab" data-acao="ev-tab" data-tab="' + k + '" aria-selected="' + (E.tab === k) + '">' + r + "</button>").join("") + "</div>";
     h += vistaForm(e);
     return h + (E.tab === "definicoes" && g() ? vistaDefinicoes(e) : E.tab === "aovivo" ? vistaAoVivo(c) : E.tab === "receitas" && g() ? vistaReceitas(c)
-      : E.tab === "inquerito" && g() ? vistaInquerito(e) : vistaVendas(c));
+      : E.tab === "inquerito" && g() ? vistaInquerito(e) : E.tab === "sorteio" && g() ? vistaSorteio(e) : vistaVendas(c));
   }
 
   function vistaVendas(c) {
@@ -248,6 +248,18 @@ export function criarEventos(ctx) {
   }
 
   /* ================================ inquérito (direção) ================================ */
+  // v1.68: entradas no sorteio = bilhetes válidos + colegas que usaram o código da encomenda
+  function vistaSorteio(e) {
+    if (!E.sorteio) { api.eventos.sorteio(E.atual).then((l) => { E.sorteio = l; render(); }).catch((x) => { E.sorteio = { erro: x.message }; render(); }); return '<div class="esqueleto"><i style="width:60%"></i></div>'; }
+    if (E.sorteio.erro) return '<div class="aviso erro">' + esc(/ev_sorteio|function/.test(E.sorteio.erro) ? "Falta correr supabase/70-eventos-codigo-colega.sql." : E.sorteio.erro) + "</div>";
+    const L = E.sorteio, tot = L.reduce((s, x) => s + x.entradas, 0), col = L.reduce((s, x) => s + x.colegas, 0);
+    let h = '<p class="nota-tab">' + (e.colega_ativo ? "Cada encomenda do site tem um código do colega (" + esc(String(e.colega_pct || 5)) + " % de desconto), que aparece no email e na página dos bilhetes. Cada bilhete vale uma entrada no sorteio; cada colega que usar o código dá mais uma a quem o deu." : "O código do colega está desligado para este evento.") + "</p>";
+    h += '<div class="resumo-crm ev-kpis"><div class="kpi"><span>Encomendas</span><b>' + L.length + '</b></div><div class="kpi"><span>Colegas trazidos</span><b>' + col + '</b></div><div class="kpi"><span>Entradas no sorteio</span><b>' + tot + "</b></div></div>";
+    if (!L.length) return h + '<div class="vazio"><h3>Ainda sem encomendas</h3></div>';
+    return h + '<section class="cartao-sec"><div class="tabela-scroll"><table class="crm-tabela"><thead><tr><th>Encomenda</th><th>Titulares</th><th>Código do colega</th><th class="n">Bilhetes</th><th class="n">Colegas</th><th class="n">Entradas</th></tr></thead><tbody>' +
+      L.map((x) => "<tr><td>#" + esc(x.numero) + "</td><td>" + esc(x.titulares || "—") + '</td><td class="mono">' + esc(x.codigo || "a criar…") + '</td><td class="n">' + x.bilhetes + '</td><td class="n">' + x.colegas + '</td><td class="n"><b>' + x.entradas + "</b></td></tr>").join("") +
+      "</tbody></table></div></section>";
+  }
   function vistaInquerito(e) {
     if (!E.inq) { api.eventos.inqueritos(E.atual).then((l) => { E.inq = l; render(); }).catch((x) => { E.inq = { erro: x.message }; render(); }); return '<div class="esqueleto"><i style="width:60%"></i><i style="width:40%"></i></div>'; }
     if (E.inq.erro) return '<div class="aviso erro">' + esc(E.inq.erro) + "</div>";
@@ -494,7 +506,7 @@ export function criarEventos(ctx) {
   }
   function clique(acao, el) {
     switch (acao) {
-      case "ev-tab": E.tab = el.dataset.tab; if (E.tab === "receitas") E.vendas = null; if (E.tab === "inquerito") E.inq = null; render(); return true;
+      case "ev-tab": E.tab = el.dataset.tab; if (E.tab === "receitas") E.vendas = null; if (E.tab === "inquerito") E.inq = null; if (E.tab === "sorteio") E.sorteio = null; render(); return true;
       case "ev-form": E.form = E.form === el.dataset.f ? null : el.dataset.f; E.res = null; E.tab = "vendas"; render(); setTimeout(() => document.querySelector(".ev-f-convite textarea, .ev-f-porta #ev-p-qtd")?.focus(), 30); return true;
       case "ev-form-fechar": E.form = null; render(); return true;
       case "ev-res-fechar": E.res = null; render(); return true;

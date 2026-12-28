@@ -7,7 +7,8 @@ import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
 
 export type Bilhete = { fase: string; n: number; de: number; codigo: string; estado?: string; titular?: string | null };
 export type Pedido = { evento: string; inicio: string | null; inicio_texto?: string; local: string; numero: string; bilhetes: Bilhete[]; imagem?: string; cor?: string; detalhe?: string;
-  morada?: string; mapa?: string; estacionamento?: string; contacto?: string; origem?: string; cores?: Record<string, string>; logo?: string };
+  morada?: string; mapa?: string; estacionamento?: string; contacto?: string; origem?: string; cores?: Record<string, string>; logo?: string;
+  colega?: { codigo: string; pct: number; colegas: number } | null };
 const MESES = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
 // «SEGUNDA · 25 JAN 2027», como no cartaz
 export function dataCartaz(iso: string | null) {
@@ -186,6 +187,10 @@ export function htmlEmail(p: Pedido, o: { nome?: string; link: string; logoUrl: 
     '<tr><td style="padding:18px 28px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + p.bilhetes.map(card).join("") + "</table></td></tr>" +
     '<tr><td align="center" style="padding:6px 28px 6px"><a href="' + esc(o.link) + '" style="display:inline-block;padding:16px 28px;background:' + cor + ';color:' + sobre(cor) + ';font:700 16px ' + F + ';text-decoration:none;letter-spacing:.14em;text-transform:uppercase">' + (faltam ? "Atribuir nomes e ver os bilhetes" : "Abrir os bilhetes") + "</a></td></tr>" +
     (o.google ? '<tr><td align="center" style="padding:8px 28px 4px"><a href="' + esc(o.google) + '" style="font:600 14px ' + F + ';color:#ffffff">Guardar no Google Wallet</a></td></tr>' : "") +
+    (p.colega?.codigo && tipo !== "convite" ? '<tr><td style="padding:22px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px dashed #55504a"><tr><td style="padding:16px 18px">' +
+      '<div style="font:700 14px ' + F + ';letter-spacing:.16em;text-transform:uppercase;color:' + cor + '">Venha com um colega</div>' +
+      '<div style="font:400 15px/1.5 ' + B + ';color:#d6d1ca;margin-top:6px">Com este código, o seu colega tem ' + esc(String(p.colega.pct)) + ' % de desconto no bilhete. Por cada colega que o usar, ganha uma entrada extra no sorteio.</div>' +
+      '<div style="font:700 28px ' + F + ';letter-spacing:.12em;color:#ffffff;margin-top:10px">' + esc(p.colega.codigo) + "</div></td></tr></table></td></tr>" : "") +
     '<tr><td style="padding:22px 28px 6px;font:700 14px ' + F + ';letter-spacing:.16em;text-transform:uppercase;color:#8f8981">Como entrar</td></tr>' +
     '<tr><td style="padding:0 28px 22px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' +
     passo("1", faltam ? "Atribua o nome de cada pessoa na página dos bilhetes. Cada bilhete é pessoal e o nome não pode ser mudado depois." : "Cada bilhete é pessoal e está em nome de quem o vai usar.") +

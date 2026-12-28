@@ -618,6 +618,7 @@ export function criarApi() {
       async listaPorta(evento) { return ok(await sb.rpc("ev_lista_porta", { p_evento: evento })); },
       async sincronizar(evento, itens) { return ok(await sb.rpc("ev_sincronizar", { p_evento: evento, p_itens: itens })); },
       async vendas(evento) { return ok(await sb.rpc("ev_vendas", { p_evento: evento })); },
+      async sorteio(evento) { return ok(await sb.rpc("ev_sorteio", { p_evento: evento })); },
       async inqueritos(evento) { return ok(await sb.from("ev_inqueritos").select("nota, gostou, melhorar, criado_em").eq("evento_id", evento).order("criado_em", { ascending: false })); },
       subscrever(evento, cb) {
         const canal = sb.channel("central26-ev-" + evento)

@@ -491,6 +491,11 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-za. WhatsApp no computador (v1.65)
+- No computador, o primeiro clique num botão «WhatsApp» pergunta como se abre: **App do WhatsApp** (abre a app do computador, mesmo que esteja fechada, sem abrir separadores) ou **WhatsApp Web** (abre sempre no mesmo separador, em vez de um novo por cada envio). A escolha fica guardada nesse computador e muda-se em **Mais → WhatsApp neste computador**.
+- No telemóvel nada muda: abre a app do WhatsApp.
+- Uma página web não consegue ver se a app do WhatsApp está aberta no computador; por isso a Central pergunta uma vez em vez de adivinhar.
+
 ### 3z-z. Aviso das pendências e resumo da semana (v1.64)
 1. Corre `supabase/68-avisos-pendentes-resumo-semana.sql`.
 - **Toda a gente:** nos dias úteis, às 9h, uma notificação no telemóvel e no computador com as tarefas em atraso e as de hoje, e a mais atrasada pelo nome. Na Logística conta também as encomendas por preparar. Só chega quando há alguma coisa. Em **Mais → Quando recebo avisos** cada pessoa desliga o aviso ou muda a hora.

@@ -2871,3 +2871,10 @@ body.protegida img{-webkit-user-drag:none}
 .push-convite h3{margin:0 0 4px}
 .push-convite p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
 .push-convite .acts{display:flex;gap:8px;flex-wrap:wrap;align-self:center;margin:0}
+
+/* v1.65 · escolha de como abrir o WhatsApp no computador */
+.wa-escolha .wa-opcoes{display:grid;gap:10px;margin:14px 0 4px}
+.wa-op{display:flex;flex-direction:column;gap:3px;text-align:left;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.wa-op b{font-size:15px}
+.wa-op span{font-size:13px;color:var(--muted);line-height:1.4}
+.wa-op:hover,.wa-op:focus-visible{border-color:var(--ink);outline:none}

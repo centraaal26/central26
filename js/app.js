@@ -47,6 +47,7 @@ import { VERSAO } from "./config.js";
 import { identificar } from "./erros.js";
 import { aoEvento, estadoRede, aparelhoPartilhado, definirPartilhado } from "./offline.js";
 import { criarFiabilidade, TIPO_TABELA } from "./fiabilidade.js";
+import { ligarWhatsapp, secaoWa, definirModoWa } from "./whatsapp.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 const api = DEMO ? (await import("./demo.js")).criarDemo() : (await import("./api.js")).criarApi();
@@ -544,6 +545,7 @@ function ajustarEcra(raiz) {
   raiz.querySelectorAll(".sub-cab").forEach((p) => p.classList.toggle("aberto", introAberta.has(chave)));
   if (S.fase === "app") darVida(raiz);
 }
+ligarWhatsapp();
 document.addEventListener("scroll", (e) => { if (e.target?.classList?.contains("tabs")) marcarTabs(e.target); }, true);
 document.addEventListener("click", (e) => {
   const p = e.target.closest?.(".sub-cab"); if (!p || window.innerWidth > 820) return;
@@ -1332,6 +1334,7 @@ function vistaDefinicoes() {
       '<label class="interruptor"><input type="checkbox" data-pref="' + k + '"' + (pr[k] !== false ? " checked" : "") + (pr.aCarregar ? " disabled" : "") + "><span class=\"int-t\"></span>" + rot + "</label>").join("") + "</div>" +
     '<div class="acts"><button class="btn sec" data-acao="email-teste">Enviar email de teste</button></div>') + "</section>";
   h += FIA.secaoAvisos(pr);
+  h += secaoWa();
   h += '<section class="cartao-sec"><h3>Notificações neste aparelho</h3><p>' + esc(p.txt) + '</p><div class="acts">' +
     (["pedir", "ok"].includes(p.estado) ? '<button class="btn pri" data-acao="push">Ativar neste aparelho</button>' : "") +
     (p.estado === "ok" ? '<button class="btn sec" data-acao="push-teste">Enviar notificação de teste</button>' : "") + "</div></section>";
@@ -1916,6 +1919,7 @@ document.addEventListener("change", (e) => {
   const t = e.target;
   if (FIA.mudar(e) || MC.mudar(e) || MDIA.mudar(e) || REG.mudar(e) || EVT.mudar(e) || ARQ.mudar(e) || CR.mudar(e) || CH.mudar(e) || LOJW.mudar(e) || BAR.mudar(e) || PF.mudar(e) || LOJ.mudar(e) || ESTAT.mudar(e) || LOTE.mudar(e) || CRM.mudar(e) || AGENDA.mudar(e) || LOG.mudar(e) || AUD.mudar(e) || OP.mudar(e) || FIN.mudar(e) || MK.mudar(e) || STK.mudar(e) || PRZ.mudar(e) || ACA.mudar(e) || REL.mudar(e) || PRS.mudar(e)) return;
   if (t.id === "pf-foto" && t.files?.[0]) { mudarFoto(t.files[0]); t.value = ""; return; }
+  if (t.id === "wa-modo") { definirModoWa(t.value); toast(t.value === "app" ? "O WhatsApp abre na app deste computador" : t.value === "web" ? "O WhatsApp abre no WhatsApp Web, sempre no mesmo separador" : "Pergunta da próxima vez"); return; }
   if (t.dataset.pref && S.prefs && !S.prefs.falta) {
     const campo = t.dataset.pref, v = t.checked; S.prefs = { ...S.prefs, [campo]: v };
     api.preferencias.guardar(S.eu.id, { [campo]: v }).then((x) => { S.prefs = x; render(); toast(/^email_(tarefas|agenda|mensagens)$/.test(campo) ? (v ? "Vais receber estes avisos por email" : "Deixas de receber estes avisos por email") : v ? "Ligado" : "Desligado"); }).catch((e) => { S.prefs = { ...S.prefs, [campo]: !v }; render(); falha(e); });

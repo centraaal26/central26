@@ -491,6 +491,18 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-zd. Código do colega e sorteio (eventos, v1.68)
+1. Corre `supabase/70-eventos-codigo-colega.sql` e publica a função `woo` atualizada.
+- Num evento com o código do colega ligado (`ev_eventos.colega_ativo`, desconto em `colega_pct`, 5 % no The Real Cut), cada encomenda de bilhetes do site recebe um código próprio (ex.: `COLEGA-7K2QX`). A função `woo` cria-o no site como cupão (só para os bilhetes do evento, não junta com outros códigos, acaba no dia a seguir ao evento), no relógio de 10 em 10 minutos, antes de enviar os bilhetes.
+- O código aparece no email dos bilhetes e na página do bilhete («Venha com um colega», com botão para copiar e quantos colegas já o usaram).
+- A função guarda os códigos usados em cada encomenda (`ev_pedidos.cupoes`). **Eventos → Sorteio** (direção): cada encomenda com os titulares, o código, os colegas que trouxe e as entradas no sorteio (bilhetes válidos + colegas).
+- Cupões do The Real Cut criados à mão no site (28/12): RUBEN10, HELDER10, RICKY10, DIOGO10, DANIEL10, ACADEMY10 (10 %) e GRUPO4 (4 bilhetes pelo preço de 3; a regra dos 4 bilhetes está em `wp-content/mu-plugins/central26-trc-cupoes.php`).
+
+### 3z-zc. «Confirmado» para partilhar (página do bilhete, v1.67)
+- Cada bilhete com nome tem o botão **Partilhar que vou**: a página cria no próprio telemóvel uma imagem de story (1080 × 1920) com a imagem do evento, «CONFIRMADO», o nome do titular, a fase (com a cor da fase), o número do bilhete, a data, a hora e o local. No telemóvel abre a partilha (Instagram, WhatsApp…); no computador descarrega o PNG.
+- A imagem **não leva o QR nem o código**, que só servem para a entrada. Nada sai do aparelho: a imagem é feita no navegador.
+- Os posts do evento (aviso da subida de preço e contagem decrescente) estão no canvas «The Real Cut: Barbeiro confirmado».
+
 ### 3z-zb. Comercial mais simples: Hoje, registo rápido e aprovar em sequência (v1.66)
 1. Corre `supabase/69-crm-resultado-contacto.sql` (coluna `resultado` nos contactos do CRM).
 - **Hoje** é o primeiro separador do Comercial: seguimentos com data de hoje ou atrasados, propostas da Prospeção por aprovar, clientes a contactar (reposição) e o «Abordar hoje», tudo numa página. Proformas, Loja online, Simulador 26 Tech e Importar passaram para **Mais**.

@@ -149,7 +149,7 @@ export function criarCrm(ctx) {
     const prods = top.join(" e ");
     let t = (S.config?.crm_msg_reposicao || "").trim() || MSG_REPOR;
     if (!prods) t = t.replace(/\s*\(\{produtos\}\)/g, "").replace(/\s*\{produtos\}/g, "");
-    return t.replace(/\{eu\}/g, (S.eu?.nome || "").split(" ")[0]).replace(/\{marca\}/g, c.marca === "grooms" ? "Grooms" : c.marca === "tech" || (st?.tech && !top.length) ? "26 Tech" : "TwentySix")
+    return t.replace(/\{eu\}/g, (S.eu?.nome || "").split(" ")[0]).replace(/\{marca\}/g, c.marca === "grooms" ? "Grooms" : c.marca === "tech" || (c.marca !== "twentysix" && st?.tech && !top.length) ? "26 Tech" : "TwentySix")
       .replace(/\{semanas\}/g, String(Math.max(1, Math.round((st?.dias || 0) / 7)))).replace(/\{produtos\}/g, prods).replace(/\{cliente\}/g, c.nome);
   }
   const linkWa = (c, st) => { const n = numeroWa(c); return n ? "https://wa.me/" + n + "?text=" + encodeURIComponent(msgRepor(c, st)) : ""; };
@@ -208,11 +208,13 @@ export function criarCrm(ctx) {
   const statsDe = (c, m = C.marca) => (c.codigo_multixop ? calc(m).porCod.get(c.codigo_multixop) : null) || null;
   const estadoDe = (c) => statsDe(c)?.estado || "sem";
   const listaClientes = () => Object.values(C.clientes);
-  // Na vista de uma marca: os clientes que lhe compraram e os leads dessa marca (os leads sem marca são da TwentySix)
+  // Na vista de uma marca: os clientes que lhe compraram e os leads dessa marca (os leads sem marca são da TwentySix).
+  // Uma marca escolhida à mão na ficha manda: o cliente só aparece nessa marca, mesmo que tenha comprado à outra (v1.69).
   function daMarca(c) {
     if (C.marca === "todas") return true;
     if (C.marca === "grooms") return c.marca === "grooms"; // a Grooms não vende pelo MultiXop: só os pedidos do site e as fichas marcadas
     if (c.marca === "grooms") return false;
+    if (c.marca === "twentysix" || c.marca === "tech") return c.marca === C.marca;
     if (statsDe(c)) return true;
     const comprou = !!statsDe(c, "todas");
     return C.marca === "tech" ? c.marca === "tech" && !comprou : c.marca !== "tech" && !comprou;
@@ -758,7 +760,7 @@ export function criarCrm(ctx) {
       '<label for="cf-etapa">Etapa</label><select id="cf-etapa">' + Object.entries(ETAPAS).map(([k, r]) => '<option value="' + k + '"' + (c.etapa === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
       '<label for="cf-resp">Responsável</label><select id="cf-resp"><option value="">Sem responsável</option>' + pessoas.map((p) => '<option value="' + p.id + '"' + (c.responsavel_id === p.id ? " selected" : "") + ">" + esc(p.nome) + "</option>").join("") + "</select>" +
       '<label for="cf-tipo">Tipo</label><select id="cf-tipo">' + Object.entries(TIPOS).map(([k, r]) => '<option value="' + k + '"' + (c.tipo === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
-      '<label for="cf-marca">Marca</label><select id="cf-marca">' + [["", "TwentySix"], ["tech", "26 Tech"], ["grooms", "Grooms"]].map(([k, r]) => '<option value="' + k + '"' + ((c.marca || "") === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
+      '<label for="cf-marca">Marca</label><select id="cf-marca">' + [["", "Automática (pelas compras)"], ["twentysix", "TwentySix"], ["tech", "26 Tech"], ["grooms", "Grooms"]].map(([k, r]) => '<option value="' + k + '"' + ((c.marca || "") === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
       campo("cf-aniv", "Aniversário", c.data_aniversario, "date") +
       campo("cf-tel", "Telefone", c.telefone, "tel", ' autocomplete="off"') + campo("cf-email", "Email", c.email, "email", ' autocomplete="off"') +
       campo("cf-ig", "Instagram", c.instagram, "url", ' placeholder="https://instagram.com/…"') + campo("cf-web", "Site", c.website, "url", ' placeholder="https://…"') +
@@ -881,7 +883,7 @@ export function criarCrm(ctx) {
       case "crm-tarefa": {
         const c = C.clientes[id]; if (!c) return true;
         const s = statsDe(c, "todas");
-        criarTarefa({ titulo: "Contactar " + c.nome, marca: c.marca === "grooms" ? "grooms" : s?.tech ? "tech" : "twentysix", freq: "unica", prioridade: s?.aContactar ? "alta" : "media",
+        criarTarefa({ titulo: "Contactar " + c.nome, marca: c.marca === "grooms" || c.marca === "twentysix" || c.marca === "tech" ? c.marca : s?.tech ? "tech" : "twentysix", freq: "unica", prioridade: s?.aContactar ? "alta" : "media",
           responsavel_id: c.responsavel_id || S.eu.id, departamento_id: "comercial",
           notas: "Cliente do CRM: " + c.nome + (c.telefone ? "\nTelefone: " + c.telefone : "") + (s ? "\nÚltima compra: " + rotData(s.ultima) + " (há " + s.dias + " dias)" : "") })
           .then((t) => toast("Tarefa criada para " + (nomeDe(t.responsavel_id) || "ti"))).catch(falha);
@@ -959,7 +961,7 @@ export function criarCrm(ctx) {
       try {
         await registarResultado(id, { tipo, resultado: res || null, texto, prox: prox || undefined, data: data || undefined });
         if (prox && $("#ct-tarefa").checked) {
-          await criarTarefa({ titulo: prox + " · " + c.nome, marca: c.marca === "grooms" ? "grooms" : statsDe(c, "todas")?.tech || c.marca === "tech" ? "tech" : "twentysix", freq: "unica", prioridade: "media", prazo: data,
+          await criarTarefa({ titulo: prox + " · " + c.nome, marca: c.marca === "grooms" || c.marca === "twentysix" || c.marca === "tech" ? c.marca : statsDe(c, "todas")?.tech ? "tech" : "twentysix", freq: "unica", prioridade: "media", prazo: data,
             responsavel_id: c.responsavel_id || S.eu.id, departamento_id: "comercial", notas: "Cliente do CRM: " + c.nome + (c.telefone ? "\nTelefone: " + c.telefone : "") + (texto ? "\nÚltimo contacto: " + texto : "") });
           toast("Contacto registado e tarefa criada");
         } else toast("Contacto registado");

@@ -491,6 +491,11 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Só se cria uma por semana. O botão «Criar a desta semana» (só a direção, `crm_semana_agora`) cria-a já, ou devolve a que existe. As funções da lista e da criação não estão abertas a ninguém de fora da base de dados.
 - Teste: `supabase/testes/65.test.sql`.
 
+### 3z-ze. Marca do cliente escolhida à mão (CRM, v1.69)
+1. Corre `supabase/71-crm-marca-escolhida.sql`.
+- Na ficha do cliente, **Marca** tem «Automática (pelas compras)», «TwentySix», «26 Tech» e «Grooms». Na automática, quem comprou um equipamento da linha 26 Tech aparece também na 26 Tech. Uma marca escolhida à mão manda: o cliente só aparece nessa marca, e as tarefas e a mensagem de reposição usam-na.
+- 29/12: Rogério Parente e Joel Jesus Gomes Ramalho passaram a TwentySix (tinham comprado uma máquina de espuma e por isso apareciam na 26 Tech).
+
 ### 3z-zd. Código do colega e sorteio (eventos, v1.68)
 1. Corre `supabase/70-eventos-codigo-colega.sql` e publica a função `woo` atualizada.
 - Num evento com o código do colega ligado (`ev_eventos.colega_ativo`, desconto em `colega_pct`, 5 % no The Real Cut), cada encomenda de bilhetes do site recebe um código próprio (ex.: `COLEGA-7K2QX`). A função `woo` cria-o no site como cupão (só para os bilhetes do evento, não junta com outros códigos, acaba no dia a seguir ao evento), no relógio de 10 em 10 minutos, antes de enviar os bilhetes.

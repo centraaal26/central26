@@ -5,6 +5,7 @@ import { carregarXlsx } from "./xlsx.js";
 import { criarResultados, DESTINOS } from "./resultados.js";
 import { criarFerramentas } from "./ferramentas.js";
 import { textoAtualizado } from "./origem.js";
+import { criarEmpresa } from "./empresa.js";
 
 const n = (s) => normalizar(s).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && /^-?\d+([.,]\d+)?$/.test(v.trim()) ? +v.replace(",", ".") : 0);
@@ -274,19 +275,21 @@ export function criarFinanceiro(ctx) {
   const oi = (k, fn) => (O ? O.i(k, fn) : "");
   const RES = criarResultados({ ...ctx, oi, atualFolhas }, F, { custo, copias, mesesCom, nomeMes, rotulo });
   const FER = criarFerramentas({ ...ctx, oi, atualFolhas }, F, { custo, copias, mesesCom }, RES);
+  const EMP = criarEmpresa({ ...ctx, oi }, F, { mesesCom, RES });
 
   /* ============================== Vistas ============================== */
   function vista(param) {
     if (F.estado === "por-carregar") carregar();
-    if (param !== F.ultimoParam) { F.ultimoParam = param; if (["resumo", "resultados", "previsao", "barbeiros", "simulador", "caixa", "barbearias", "despesas", "importar"].includes(param)) F.tab = param; }
+    if (param !== F.ultimoParam) { F.ultimoParam = param; if (["resumo", "resultados", "previsao", "barbeiros", "simulador", "caixa", "barbearias", "despesas", "empresa", "importar"].includes(param)) F.tab = param; }
     let h = '<div class="cab"><div><div class="eyebrow neutro">Ondina &amp; Maia, Lda. · só a direção vê esta página</div><h1>Financeiro</h1><p class="sub-cab">Faturação das barbearias e custos de cada mês, a partir das folhas mensais. Toca no ⓘ de um número para ver de onde vem; as palavras estão explicadas no <a href="#glossario">glossário</a>.</p></div>' +
       (F.estado === "pronto" ? '<div class="acts"><button class="btn pri" data-acao="fin-tab" data-tab="importar">' + I.plus + "Importar folhas</button></div>" : "") + "</div>";
-    const tabs = [["resumo", "Resumo"], ["resultados", "Resultados"], ["previsao", "Previsão"], ["barbeiros", "Barbeiros"], ["simulador", "Simulador"], ["caixa", "Caixa"], ["barbearias", "Barbearias"], ["despesas", "Despesas"], ["importar", "Importar"]];
+    const tabs = [["resumo", "Resumo"], ["resultados", "Resultados"], ["previsao", "Previsão"], ["barbeiros", "Barbeiros"], ["simulador", "Simulador"], ["caixa", "Caixa"], ["barbearias", "Barbearias"], ["despesas", "Despesas"], ["empresa", "Empresa"], ["importar", "Importar"]];
     h += '<div class="tabs" role="tablist">' + tabs.map(([k, r]) => '<button class="tab" role="tab" data-acao="fin-tab" data-tab="' + k + '" aria-selected="' + (F.tab === k) + '">' + r + "</button>").join("") + "</div>";
     if (F.estado === "falta-script") return h + '<div class="vazio"><h3>Falta instalar o Financeiro na base de dados</h3><p>No Supabase, abre o SQL Editor, cola o ficheiro <b>supabase/09-financeiro.sql</b> do GitHub e carrega em Run. Depois recarrega esta página.</p></div>';
     if (F.estado === "erro") return h + '<div class="aviso erro">Não foi possível abrir o Financeiro: ' + esc(F.erro || "") + "</div>";
     if (F.estado !== "pronto") return h + '<div class="tabela"><div class="esqueleto"><i style="width:50%"></i></div></div>';
     if (F.tab === "importar") return h + vistaImportar();
+    if (F.tab === "empresa") return h + EMP.vista();
     if (!F.meses.length) return h + '<div class="vazio"><h3>Ainda não há meses importados</h3><p>Importa as folhas mensais da Ondina &amp; Maia (podes escolher vários ficheiros de uma vez). A app lê a faturação das barbearias e os custos, e assinala os meses em falta ou copiados.</p><div class="acts"><button class="btn pri" data-acao="fin-tab" data-tab="importar">Importar folhas</button></div></div>';
     if (!F.ano || !anos().includes(F.ano)) F.ano = anos()[anos().length - 1];
     if (F.tab === "resultados") return h + RES.vistaResultados();

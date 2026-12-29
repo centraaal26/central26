@@ -1200,6 +1200,24 @@ export function criarDemo() {
           try { prazos = ((await API.prz.carregar()).prazos || []).filter((p) => p.estado === "ativo" && p.valor != null).map(({ titulo, data, valor, repetir, estado }) => ({ titulo, data, valor, repetir, estado })); } catch { /* sem prazos */ }
           return { ...resto, extra: { barbeiros, responsaveis, pessoal, ajustes, config, vendas: await vendasMes(), receitaAcad: await receitaAcademia(), caixa: structuredClone(x.caixa), prazos } };
         },
+        // v1.72: ficha da empresa (dados inventados)
+        async empresa() {
+          const nif = "500000000";
+          return structuredClone({
+            empresas: [{ nif, nome: "Empresa Exemplo, Lda.", fonte: "Relatório de exemplo", fonte_data: "2026-12-01", dados: {
+              duns: "000000000", forma_juridica: "Sociedade por Quotas", morada: "Rua de Exemplo, 1, 4400-000 Vila Nova de Gaia", constituicao: "2018-01-15", capital: 10000,
+              gerencia: ["Gerente Exemplo"], forma_obrigar: "Com a intervenção de 1 gerente", empregados: { n: 3, data: "2025-12-31" },
+              cae_principal: "96210 · Atividades de salões de cabeleireiro e barbeiros", cae_secundarias: ["85591 · Formação profissional", "47750 · Comércio a retalho de produtos cosméticos e de higiene"],
+              marcas: ["Marca Exemplo"], certificacoes: ["Entidade formadora certificada (exemplo)"],
+              socios: [{ nome: "Sócio A (exemplo)", valor: 5000, pct: 50 }, { nome: "Sócio B (exemplo)", valor: 5000, pct: 50 }],
+              participacoes: [{ nome: "Outra Empresa Exemplo, Lda.", pct: 50 }],
+              incidentes: { "Processos de insolvência": "Não", "Processo de revitalização": "Não", "Ações judiciais em aberto": "Não", "Lista pública de execuções": "Não", "Situação contributiva": "Regular" },
+              consultas: { n: 20, ultima: "2026-12-10" }, atos: [{ data: "2026-06-01", ato: "Prestação de contas de 2025" }, { data: "2018-01-15", ato: "Constituição" }],
+              a_corrigir: ["Exemplo: confirmar os sócios."] } }],
+            contas: [2025, 2024, 2023].map((ano, i) => ({ nif, ano, vendas: [300000, 340000, 290000][i], vendas_nacional: [280000, 338000, 290000][i], vendas_internacional: [20000, 2000, 0][i], vendas_ue: 0, vendas_fora_ue: [20000, 2000, 0][i],
+              compras_fse: [230000, 250000, 220000][i], compras_nacional: [226000, 230000, 200000][i], compras_internacional: [4000, 20000, 20000][i], compras_ue: [4000, 15000, 15000][i], compras_fora_ue: [0, 5000, 5000][i], resultado_liquido: i === 0 ? 12000 : null, empregados: i === 0 ? 3 : null })),
+          });
+        },
         async ajuste(mes, tipo, valor) {
           if (!pode()) throw new Error("Só a direção altera o Financeiro.");
           const x = completar(ler()); x.ajustes = x.ajustes.filter((a) => !(a.mes === mes && a.tipo === tipo)); if (valor != null) x.ajustes.push({ mes, tipo, valor }); guardar(); return valor == null ? null : { mes, tipo, valor };

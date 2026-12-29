@@ -2949,3 +2949,24 @@ body.protegida img{-webkit-user-drag:none}
 .org-i-txt{display:inline-flex;vertical-align:-2px;color:var(--b)}
 .org-reg .crm-tabela.fin-tab{min-width:0}
 .org-reg td{vertical-align:top}
+
+/* v1.72 · Financeiro → Empresa */
+.emp-tit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:flex-start;margin-bottom:12px}
+.emp-tit h2{margin:0;font-size:22px;text-wrap:balance}
+.emp-tit p{margin:2px 0 0}
+.emp-fonte{font-size:13px;color:var(--muted);padding:4px 10px;border-radius:8px;background:var(--sunken)}
+.emp-grelha{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 28px}
+.emp-ficha{width:100%;border-collapse:collapse;font-size:14px}
+.emp-ficha th{width:40%;text-align:left;font-weight:400;color:var(--muted);padding:7px 10px 7px 0;vertical-align:top;border-bottom:1px solid var(--line)}
+.emp-ficha td{padding:7px 0;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.crm-tabela.emp-tab{min-width:0}
+.emp-tab th .orig{margin-left:2px}
+.emp-tab tr.sub td{color:var(--muted);font-size:12.5px}
+.emp-sub{margin:18px 0 4px;font-size:15px}
+.emp-nota{font-size:14px;color:var(--muted);margin:10px 0 0;line-height:1.5}
+.emp-lista{list-style:none;margin:0;padding:0}
+.emp-lista li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.emp-lista li span{color:var(--muted)}
+.emp-lista li b{text-align:right}
+.emp-corrigir{border-left:3px solid var(--warn)}
+.emp-corrigir ul{margin:0;padding-left:20px;line-height:1.6}

@@ -442,6 +442,14 @@ export function criarApi() {
         } catch (e) { if (!/fin_barbeiros|fin_vendas_mes|PGRST20|Could not find|does not exist/i.test(String(e?.message))) throw e; }
         return { meses, linhas, faturacao, rubricas, extra };
       },
+      // v1.72: ficha oficial da empresa e contas anuais (null se o script 72 ainda não foi corrido)
+      async empresa() {
+        const e = await sb.from("emp_empresas").select("*").order("nome");
+        if (e.error) { if (/emp_empresas|PGRST20|Could not find|does not exist/i.test(String(e.error.message))) return null; throw e.error; }
+        const c = await sb.from("emp_contas").select("*").order("ano", { ascending: false });
+        if (c.error) throw c.error;
+        return { empresas: e.data, contas: c.data };
+      },
       async ajuste(mes, tipo, valor) {
         if (valor == null) { ok(await sb.from("fin_ajustes").delete().eq("mes", mes).eq("tipo", tipo)); return null; }
         return ok(await sb.from("fin_ajustes").upsert({ mes, tipo, valor, atualizado_em: new Date().toISOString() }).select().single());

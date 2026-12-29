@@ -520,6 +520,16 @@ Pedido do Marcos: perceber de onde vêm os valores. Módulo novo `js/origem.js`.
 - Cada módulo regista o número ao desenhar: `origem.i(chave, () => ({ valor, periodo, atualizado, conta, reg: { colunas, linhas, total, intro } }))`. A função só corre quando se toca no ⓘ. Textos fixos (título, fonte, conta, termos) em `ORIGENS`.
 - **Glossário:** página `#glossario` (Mais → Glossário e ligação no Financeiro), com os termos de `GLOSSARIO`.
 
+
+### 3z-zh. Financeiro → Empresa: ficha e contas oficiais (v1.72)
+
+Separador novo no Financeiro (só a direção), em `js/empresa.js`. Mostra a ficha oficial da empresa e as contas anuais declaradas (IES), lado a lado com a Central.
+
+- **Base de dados:** `supabase/72-empresa-contas-oficiais.sql` cria `emp_empresas` (NIF, nome, `dados` em JSON, fonte) e `emp_contas` (vendas e compras por mercado, resultado líquido e empregados, por ano). RLS igual ao Financeiro (`pode_financeiro()` + `membro_ativo`).
+- **Dados:** vêm de relatórios oficiais (ex.: Relatório do Próprio da Informa D&B) e entram só na base de dados, nunca no repositório.
+- **Ecrã:** ficha (sede, CAE, capital, gerência, marcas, certificações), sócios e participações, contas oficiais por ano com variação, «Ao lado da Central» (vendas oficiais vs. rendimentos e «Total vendas» das barbearias nos meses importados), situação (incidentes, consultas), atos registados e o que falta corrigir na Informa D&B.
+- O ⓘ das contas explica que a Central não calcula estes valores: só os mostra.
+
 ### 3z-zd. Código do colega e sorteio (eventos, v1.68)
 1. Corre `supabase/70-eventos-codigo-colega.sql` e publica a função `woo` atualizada.
 - Num evento com o código do colega ligado (`ev_eventos.colega_ativo`, desconto em `colega_pct`, 5 % no The Real Cut), cada encomenda de bilhetes do site recebe um código próprio (ex.: `COLEGA-7K2QX`). A função `woo` cria-o no site como cupão (só para os bilhetes do evento, não junta com outros códigos, acaba no dia a seguir ao evento), no relógio de 10 em 10 minutos, antes de enviar os bilhetes.

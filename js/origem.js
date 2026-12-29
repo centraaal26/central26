@@ -74,6 +74,7 @@ export const ORIGENS = {
   "sp-margem": ["Margem por mês (simulada)", F_SAFT + " Custos: escritos em Comercial → Análise → Margens.", "Para cada produto com custo: unidades por mês × (preço novo − custo novo).", ["simulacao", "margem", "custo"]],
   "sp-pct": ["Margem sobre as vendas (simulada)", "As duas contas anteriores.", "Margem por mês ÷ vendas por mês dos produtos com custo.", ["margem-pct"]],
   "sp-ano": ["Diferença num ano", "A margem por mês simulada.", "Diferença por mês na margem × 12.", ["simulacao"]],
+  "emp-contas": ["Contas oficiais", "Relatório do Próprio da Informa D&B, que junta as contas anuais (IES) e os registos públicos da empresa.", "Valores tal como a empresa os declarou nas contas anuais, sem IVA. A Central não os calcula: só os mostra ao lado dos seus.", ["contas", "sem-iva"]],
   "bk-marc": ["Marcações", F_BOOK, "Marcações feitas no mês escolhido (sem as canceladas). As percentagens comparam com o mês anterior e com o mesmo mês do ano anterior.", ["booknetic"]],
   "bk-canc": ["Canceladas", F_BOOK, "Marcações canceladas no mês. A percentagem é sobre todas as marcações (feitas + canceladas).", ["booknetic"]],
   "bk-cli": ["Clientes diferentes", F_BOOK, "Pessoas diferentes que marcaram no mês. «Primeira vez» são as que nunca tinham marcado antes.", ["booknetic"]],

@@ -497,7 +497,7 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - 29/12: Rogério Parente e Joel Jesus Gomes Ramalho passaram a TwentySix (tinham comprado uma máquina de espuma e por isso apareciam na 26 Tech).
 
 
-### 3z-zf · Simulador de preços dos produtos (v1.70)
+### 3z-zf. Simulador de preços dos produtos (Comercial, v1.70)
 
 Comercial → Mais → **Simulador de preços** (só gestores). Faz para os produtos TwentySix e 26 Tech o que o simulador da barbearia faz com o preço do corte.
 

@@ -10,7 +10,8 @@ export const GLOSSARIO = {
   nc: ["Nota de crédito", "Documento que anula, no todo ou em parte, uma fatura já emitida: devoluções, enganos ou descontos dados depois da venda. Desconta nas vendas do mês em que é emitida."],
   saft: ["SAF-T", "Ficheiro que o MultiXop exporta com todas as faturas e notas de crédito de um período. É daqui que vêm as vendas de produtos e da 26 Tech."],
   multixop: ["MultiXop", "O programa de faturação da TwentySix e da 26 Tech. Cada fatura emitida lá entra na Central quando se importa o SAF-T no Comercial."],
-  folha: ["Folha mensal", "O Excel que a Ondina & Maia prepara todos os meses com a faturação de cada barbearia, o quadro dos barbeiros e os custos. Importa-se em Financeiro → Importar."],
+  folha: ["Folha mensal", "O Excel de gestão da Ondina & Maia, Lda. de cada mês («Ondina & Maia - MÊS AA.xlsx»), com as vendas de cada barbearia, o quadro dos barbeiros e os custos. Importa-se em Financeiro → Importar. É um registo interno: não é o mesmo que as contas oficiais."],
+  contas: ["Contas oficiais (IES)", "As contas anuais que a contabilidade entrega e que ficam públicas (por exemplo, nos relatórios da Informa D&B). Vêm da faturação declarada, não das folhas mensais, por isso os números podem ser diferentes dos da Central."],
   booknetic: ["Booknetic", "O sistema de marcações do site da barbearia. As estatísticas das marcações vêm de uma exportação do Booknetic importada na Central."],
   media: ["Média por mês", "A soma dos meses dividida pelo número de meses. Só entram os meses com dados fiáveis, por isso o número de meses aparece sempre ao lado."],
   mediana: ["Mediana", "O valor do meio: metade fica abaixo e metade acima. Ao contrário da média, uma encomenda muito grande não a puxa para cima."],
@@ -41,11 +42,11 @@ const F_BOOK = "Exportação de marcações do Booknetic, importada em Lojas →
 
 // Cada número: título, fonte, conta e termos do glossário
 export const ORIGENS = {
-  "fin-fat": ["Faturação das barbearias", F_FOLHA + " De cada folha lê-se a faturação de cada barbearia.", "Soma da faturação de todas as barbearias em cada mês e média dos meses que têm faturação. A 26 Academy, a Hairshop e a 26 Tech não entram.", ["faturacao", "media", "folha"]],
+  "fin-fat": ["Faturação das barbearias", F_FOLHA + " De cada folha lê-se a coluna «Total vendas» de cada barbearia.", "Soma do «Total vendas» de todas as barbearias em cada mês e média dos meses que o têm. A 26 Academy, a Hairshop e a 26 Tech não entram. Não é o mesmo número que as vendas das contas oficiais.", ["folha", "contas", "media"]],
   "fin-venc": ["Pagamentos aos barbeiros", F_FOLHA + " Lê-se a coluna dos vencimentos de cada barbearia.", "Soma do que se pagou aos barbeiros em cada mês e média dos meses em que a folha traz esse valor.", ["comissao", "media", "folha"]],
   "fin-custos": ["Custos fixos das barbearias", F_FOLHA + " Lê-se a parte dos custos de cada barbearia (renda, luz, água, comunicações…).", "Soma dos custos das barbearias em cada mês, sem IVA, e média dos meses com custos fiáveis. Os meses com custos copiados de outro mês ficam de fora.", ["custos-fixos", "sem-iva", "copia", "media"]],
   "fin-partilhadas": ["Despesas partilhadas", F_FOLHA + " Lê-se a parte das despesas comuns a todo o grupo.", "Soma das despesas partilhadas em cada mês, sem IVA, e média dos meses com custos fiáveis.", ["partilhadas", "sem-iva", "copia", "media"]],
-  "res-rend": ["Rendimentos", "Barbearias: " + F_FOLHA + " Produtos e 26 Tech: " + F_SAFT + " Academia: o valor escrito em Resultados ou, se não houver, o calculado pelos preços das formações.", "Barbearias + Produtos + Academia + 26 Tech, no período escolhido.", ["rendimentos", "faturacao", "saft", "sem-iva"]],
+  "res-rend": ["Rendimentos", "Barbearias: " + F_FOLHA + " Produtos e 26 Tech: " + F_SAFT + " Academia: o valor escrito em Resultados ou, se não houver, o calculado pelos preços das formações.", "Barbearias + Produtos + Academia + 26 Tech, no período escolhido. As barbearias usam o «Total vendas» das folhas, por isso este valor não é o das contas oficiais.", ["rendimentos", "folha", "contas", "saft", "sem-iva"]],
   "res-gastos": ["Gastos", F_FOLHA, "Barbeiros + responsáveis de loja + outro pessoal + custos de cada área + despesas comuns, sem IVA. Não entram o IRC nem os produtos gastos nas barbearias (movimento interno).", ["gastos", "sem-iva", "imputacao", "autoconsumo"]],
   "res-rai": ["Resultado antes do IRC", "Rendimentos e gastos desta página.", "Rendimentos − Gastos. A margem é o resultado a dividir pelas vendas.", ["resultado", "margem-pct", "irc"]],
   "res-liq": ["Resultado líquido", "Rendimentos e gastos desta página e a rubrica IRC das folhas mensais.", "Resultado antes do IRC − IRC pago no período.", ["resultado", "irc"]],

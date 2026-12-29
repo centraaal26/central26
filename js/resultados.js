@@ -41,8 +41,16 @@ export function criarResultados(ctx, F, u) {
   const receitaAcademia = (mes) => (temAjuste(mes, "receita_academia") ? ajuste(mes, "receita_academia") : autoAcad(mes)?.valor || 0);
   const dividir = (valor, pesos) => { const t = Object.values(pesos).reduce((s, v) => s + Math.max(0, v), 0); return Object.fromEntries(Object.entries(pesos).map(([k, v]) => [k, t > 0 ? (valor * Math.max(0, v)) / t : 0])); };
 
-  function calcular(meses) {
+  // v1.72: com `razao` (uma lista), regista cada movimento que entra nas contas: de onde vem, quanto e como foi dividido
+  const NOME_AREA = Object.fromEntries(AREAS);
+  const pctN = (v) => (Math.round(v * 1000) / 10).toLocaleString("pt-PT") + " %";
+  const eurN = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const fich = (m) => F.meses.find((x) => x.mes === m)?.ficheiro || "folha de " + nomeMes(m);
+  const NOME_LINHA = { produtos: "Produtos", tech: "26 Tech", equipamento: "Equipamento", portes: "Portes" };
+  function calcular(meses, razao = null) {
     const areas = Object.fromEntries(AREAS.map(([k]) => [k, vazio()])), lojas = {}, geralRub = {}, fora = {};
+    const R = (e) => { if (razao && Math.abs(e.valor) > 0.004) razao.push(e); };
+    const escala = (f, v) => Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x * v]));
     let irc = 0, geralTotal = 0;
     const loja = (e) => (lojas[e] ||= vazio());
     const avisos = { semVendas: [], semBarbeiros: [], copias: [] }, cp = copias();
@@ -55,6 +63,9 @@ export function criarResultados(ctx, F, u) {
       for (const f of fat) loja(f.espaco).vendas += f.total;
       const pesoLojas = Object.fromEntries(Object.keys(lojas).map((e) => [e, fat.find((f) => f.espaco === e)?.total || 0]));
       const lojasMes = Object.keys(pesoLojas).filter((e) => pesoLojas[e] > 0 || L.some((l) => l.grupo === e));
+      const fl = (() => { const p = Object.fromEntries(lojasMes.map((e) => [e, pesoLojas[e] || 0])); const fat0 = Object.values(p).every((v) => !v); return dividir(1, fat0 ? Object.fromEntries(lojasMes.map((e) => [e, 1])) : p); })();
+      const notaLojas = () => "dividido pelas lojas pela faturação de cada uma (" + Object.entries(fl).filter(([, x]) => x > 0).map(([e, x]) => e + " " + pctN(x)).join(", ") + ")";
+      if (razao) for (const f of fat) R({ mes: m, area: "barbearias", cat: "vendas", valor: f.total, lojas: { [f.espaco]: f.total }, desc: "Total vendas · " + f.espaco, origem: fich(m) + " · folha Faturação" });
       const repartirLojas = (valor, campo) => { const p = Object.fromEntries(lojasMes.map((e) => [e, pesoLojas[e] || 0])); const fat0 = Object.values(p).every((v) => !v); const d = dividir(valor, fat0 ? Object.fromEntries(lojasMes.map((e) => [e, 1])) : p); for (const [e, v] of Object.entries(d)) loja(e)[campo] += v; };
       areas.barbearias.vendas += fat.reduce((s, f) => s + f.total, 0);
       // vendas da faturação (SAF-T)
@@ -63,24 +74,40 @@ export function criarResultados(ctx, F, u) {
       const vTech = V.filter((v) => v.linha === "tech").reduce((s, v) => s + Number(v.valor), 0), vProd = V.filter((v) => v.linha !== "tech").reduce((s, v) => s + Number(v.valor), 0);
       areas.produtos.vendas += vProd; areas.tech.vendas += vTech;
       const receitaAcad = receitaAcademia(m); areas.academia.vendas += receitaAcad;
+      if (razao) {
+        for (const v of V) R({ mes: m, area: v.linha === "tech" ? "tech" : "produtos", cat: "vendas", valor: Number(v.valor), desc: "Vendas da linha «" + (NOME_LINHA[v.linha] || v.linha || "sem linha") + "» (sem IVA, já sem notas de crédito)", origem: "MultiXop (SAF-T) · faturas de " + nomeMes(m), nota: "Fatura a fatura em Comercial → Análise" });
+        R({ mes: m, area: "academia", cat: "vendas", valor: receitaAcad, desc: "Receita da Academia", origem: temAjuste(m, "receita_academia") ? "Escrita à mão em Resultados" : "Calculada pelos preços das formações (26 Academy)" });
+      }
       // produtos gastos nas barbearias (a preço de custo): rendimento dos Produtos, custo das barbearias
       const auto = ajuste(m, "autoconsumo");
       areas.produtos.autoconsumo += auto; areas.barbearias.mercadorias += auto; repartirLojas(auto, "mercadorias");
+      R({ mes: m, area: "produtos", cat: "autoconsumo", valor: auto, desc: "Produtos gastos nas barbearias (a preço de custo)", origem: "Escrito à mão em Resultados" });
+      R({ mes: m, area: "barbearias", cat: "mercadorias", valor: auto, lojas: escala(fl, auto), desc: "Produtos gastos nas barbearias (a preço de custo)", origem: "Escrito à mão em Resultados", nota: notaLojas() });
       // barbeiros e responsáveis de loja
       const B = F.barbeiros.filter((b) => b.mes === m);
       if (!B.length && fat.length) avisos.semBarbeiros.push(m);
       for (const e of lojasMes) {
-        const pago = B.filter((b) => b.loja === e).reduce((s, b) => s + Number(b.total), 0) || (F.faturacao.find((f) => f.mes === m && f.espaco === e)?.vencimentos || 0);
+        const pagoB = B.filter((b) => b.loja === e).reduce((s, b) => s + Number(b.total), 0);
+        const pago = pagoB || (F.faturacao.find((f) => f.mes === m && f.espaco === e)?.vencimentos || 0);
         loja(e).barbeiros += pago; areas.barbearias.barbeiros += pago;
+        if (razao) {
+          if (pagoB) for (const b of B.filter((b) => b.loja === e)) R({ mes: m, area: "barbearias", cat: "barbeiros", valor: Number(b.total), lojas: { [e]: Number(b.total) }, desc: b.barbeiro + " · " + e, origem: fich(m) + " · quadro dos barbeiros", nota: "Comissão e extras" });
+          else R({ mes: m, area: "barbearias", cat: "barbeiros", valor: pago, lojas: { [e]: pago }, desc: "Vencimentos · " + e, origem: fich(m) + " · folha Faturação, coluna Vencimentos", nota: "Não há quadro dos barbeiros neste mês" });
+        }
       }
-      for (const r of F.responsaveis.filter((r) => r.mes === m)) { loja(r.loja).responsaveis += Number(r.valor); areas.barbearias.responsaveis += Number(r.valor); }
+      for (const r of F.responsaveis.filter((r) => r.mes === m)) { loja(r.loja).responsaveis += Number(r.valor); areas.barbearias.responsaveis += Number(r.valor);
+        R({ mes: m, area: "barbearias", cat: "responsaveis", valor: Number(r.valor), lojas: { [r.loja]: Number(r.valor) }, desc: "Responsável de loja · " + r.loja, origem: fich(m) + " · folha Faturação" }); }
+      const geralPend = [];
       // outro pessoal: pela divisão da folha RH
       let geralMes = 0;
       for (const p of F.pessoal.filter((p) => p.mes === m)) {
         const pesos = Object.fromEntries(AREAS.map(([k]) => [k, Number(p.pesos?.[k] || 0)]));
-        if (!Object.values(pesos).some((v) => v > 0)) { geralMes += Number(p.valor); geralRub["Pessoal: " + p.pessoa] = (geralRub["Pessoal: " + p.pessoa] || 0) + Number(p.valor); continue; }
+        if (!Object.values(pesos).some((v) => v > 0)) { geralMes += Number(p.valor); geralRub["Pessoal: " + p.pessoa] = (geralRub["Pessoal: " + p.pessoa] || 0) + Number(p.valor); geralPend.push({ valor: Number(p.valor), desc: "Pessoal: " + p.pessoa + " (sem área definida)", origem: fich(m) + " · folha RH" }); continue; }
         const d = dividir(Number(p.valor), pesos);
         for (const [k, v] of Object.entries(d)) areas[k].pessoal += v;
+        const tp = Object.values(pesos).reduce((s2, v) => s2 + Math.max(0, v), 0);
+        for (const [k, v] of Object.entries(d)) R({ mes: m, area: k, cat: "pessoal", valor: v, lojas: k === "barbearias" ? escala(fl, v) : null, desc: "Pessoal: " + p.pessoa, origem: fich(m) + " · folha RH",
+          nota: pctN(pesos[k] / tp) + " de " + eurN(p.valor) + " para " + NOME_AREA[k] + " (divisão da folha RH)" + (k === "barbearias" ? "; " + notaLojas() : "") });
         repartirLojas(d.barbearias, "pessoal");
       }
       // despesas das folhas
@@ -88,12 +115,13 @@ export function criarResultados(ctx, F, u) {
       for (const l of L) {
         const v = custo(l), d = destino(l);
         if (!v) continue;
-        if (d === "fora") fora[l.chave] = (fora[l.chave] || 0) + v;
-        else if (d === "irc") irc += v;
-        else if (d === "geral") { geralMes += v; geralRub[l.chave] = (geralRub[l.chave] || 0) + v; }
-        else if (d === "loja") { loja(l.grupo).fse += v; areas.barbearias.fse += v; }
-        else if (d === "barbearias") { comunsBarb += v; areas.barbearias.comuns += v; }
-        else areas[d].fse += v;
+        const rot = (u.rotulo?.(l.chave) || l.rubrica || l.chave) + (l.grupo && d !== "loja" ? " · " + l.grupo : ""), orl = fich(m) + " · folha Despesas" + (l.area ? " (" + l.area + ")" : "");
+        if (d === "fora") { fora[l.chave] = (fora[l.chave] || 0) + v; R({ mes: m, area: null, cat: "fora", valor: v, desc: rot, origem: orl, nota: "Não conta como custo" }); }
+        else if (d === "irc") { irc += v; R({ mes: m, area: null, cat: "irc", valor: v, desc: rot, origem: orl }); }
+        else if (d === "geral") { geralMes += v; geralRub[l.chave] = (geralRub[l.chave] || 0) + v; geralPend.push({ valor: v, desc: rot, origem: orl }); }
+        else if (d === "loja") { loja(l.grupo).fse += v; areas.barbearias.fse += v; R({ mes: m, area: "barbearias", cat: "fse", valor: v, lojas: { [l.grupo]: v }, desc: rot + " · " + l.grupo, origem: orl }); }
+        else if (d === "barbearias") { comunsBarb += v; areas.barbearias.comuns += v; R({ mes: m, area: "barbearias", cat: "comuns", valor: v, lojas: escala(fl, v), desc: rot, origem: orl, nota: "Despesa comum às barbearias, " + notaLojas() }); }
+        else { areas[d].fse += v; R({ mes: m, area: d, cat: "fse", valor: v, desc: rot, origem: orl }); }
       }
       repartirLojas(comunsBarb, "comuns");
       // custos gerais: pela regra escolhida
@@ -102,6 +130,8 @@ export function criarResultados(ctx, F, u) {
       if (!Object.values(base).some((v) => v > 0)) base = r.pesos;
       const d = dividir(geralMes, base);
       for (const [k, v] of Object.entries(d)) areas[k].gerais += v;
+      if (razao && geralMes) for (const g of geralPend) for (const [k, v] of Object.entries(d)) { const f = v / geralMes; if (f > 0) R({ mes: m, area: k, cat: "gerais", valor: g.valor * f, lojas: k === "barbearias" ? escala(fl, g.valor * f) : null, desc: g.desc, origem: g.origem,
+        nota: pctN(f) + " de " + eurN(g.valor) + " para " + NOME_AREA[k] + (r.metodo === "faturacao" ? " (pelas vendas de cada área neste mês)" : " (pela percentagem fixa)") + (k === "barbearias" ? "; " + notaLojas() : "") }); }
       repartirLojas(d.barbearias, "gerais");
       geralTotal += geralMes;
     }
@@ -139,8 +169,10 @@ export function criarResultados(ctx, F, u) {
     ["responsaveis", "Responsáveis de loja", -1], ["pessoal", "Outro pessoal", -1], ["fse", "Fornecimentos e serviços da área", -1], ["comuns", "Despesas comuns às barbearias", -1], ["gerais", "Custos gerais imputados", -1]];
   function tabela(colunas, cab) {
     const usadas = LINHAS.filter(([k]) => colunas.some(([, x]) => Math.abs(x[k]) > 0.5));
-    let h = '<div class="tabela-scroll"><table class="crm-tabela fin-tab res-tab"><thead><tr><th>' + esc(cab) + "</th>" + colunas.map(([n]) => '<th class="n">' + esc(n) + "</th>").join("") + "</tr></thead><tbody>";
-    h += usadas.map(([k, rot, s]) => "<tr><td>" + (s < 0 ? '<span class="res-menos">−</span> ' : "") + esc(rot) + "</td>" + colunas.map(([, x]) => '<td class="n">' + (Math.abs(x[k]) > 0.5 ? eur(x[k]) : "—") + "</td>").join("") + "</tr>").join("");
+    let h = '<div class="tabela-scroll"><table class="crm-tabela fin-tab res-tab"><thead><tr><th>' + esc(cab) + "</th>" + colunas.map(([n, , alvo]) => '<th class="n">' + esc(n) + (alvo ? oi("res-cel", null, "*|" + alvo.join("|"), n) : "") + "</th>").join("") + "</tr></thead><tbody>";
+    const O = ctx.origem;
+    const cel = (k, rot, n, x, alvo) => (Math.abs(x[k]) > 0.5 ? (O && alvo ? O.valor("res-cel", k + "|" + alvo.join("|"), eur(x[k]), rot + " · " + n + ": ver de onde vem") : eur(x[k])) : "—");
+    h += usadas.map(([k, rot, s]) => "<tr><td>" + (s < 0 ? '<span class="res-menos">−</span> ' : "") + esc(rot) + "</td>" + colunas.map(([n, x, alvo]) => '<td class="n">' + cel(k, rot, n, x, alvo) + "</td>").join("") + "</tr>").join("");
     h += '</tbody><tfoot><tr><td>Resultado</td>' + colunas.map(([, x]) => { const r = resultado(x); return '<td class="n ' + (r < 0 ? "neg" : "") + '"><b>' + eur(r) + "</b></td>"; }).join("") + "</tr>" +
       '<tr class="sub"><td>Margem sobre as vendas</td>' + colunas.map(([, x]) => '<td class="n">' + (x.vendas > 0 ? pct(resultado(x) / x.vendas) : "—") + "</td>").join("") + "</tr></tfoot></table></div>";
     return h;
@@ -154,24 +186,53 @@ export function criarResultados(ctx, F, u) {
     // v1.71: registos de cada número
     const eur2 = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
     const nmM = (m) => MES_L[+m.slice(5) - 1].replace(/^./, (x) => x.toUpperCase()) + " " + m.slice(0, 4);
-    const regRend = () => { const ls = []; for (const m of p.meses) { const rm = calcular([m]); for (const [k, n] of AREAS) if (Math.abs(rm.areas[k].vendas) > 0.005) ls.push([nmM(m), n, eur2(rm.areas[k].vendas)]); }
-      return { colunas: [["Mês"], ["Área"], ["Valor", 1]], linhas: ls, total: ["Total", "", eur2(t.vendas)], intro: "Barbearias: faturação das folhas mensais. Produtos e 26 Tech: faturas do MultiXop. Academia: receita escrita ou calculada." }; };
-    const TIPOS = [["barbeiros", "Barbeiros"], ["responsaveis", "Responsáveis de loja"], ["pessoal", "Outro pessoal"], ["fse", "Custos da área"], ["comuns", "Despesas comuns às barbearias"], ["gerais", "Custos gerais imputados"]];
-    const regGastos = () => ({ colunas: [["Área"], ["Gasto"], ["Valor", 1]], linhas: AREAS.flatMap(([k, n]) => TIPOS.filter(([c]) => Math.abs(r.areas[k][c]) > 0.005).map(([c, rot]) => [n, rot, eur2(r.areas[k][c])])),
-      total: ["Total", "", eur2(gastos(t) - t.mercadorias)], intro: "Os custos gerais imputados vêm destas despesas partilhadas: " + Object.entries(r.geralRub).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => (k.startsWith("Pessoal: ") ? k : u.rotulo?.(k) || k) + " " + eur(v)).join(", ") + (Object.keys(r.geralRub).length > 8 ? "…" : ".") });
     const regRai = () => ({ colunas: [["Parcela"], ["Valor", 1]], linhas: [["Rendimentos", eur2(t.vendas)], ["Gastos", "−" + eur2(gastos(t) - t.mercadorias)]], total: ["Resultado antes do IRC", eur2(rai)] });
     const regLiq = () => ({ colunas: [["Parcela"], ["Valor", 1]], linhas: [["Resultado antes do IRC", eur2(rai)], ["IRC pago no período", "−" + eur2(r.irc)]], total: ["Resultado líquido", eur2(liq)] });
     const dO = (v, reg, conta) => () => ({ valor: eur(v), periodo: p.nome, atualizado: atualFolhas(), reg: reg(), conta });
+    // v1.72: livro de movimentos (só se calcula quando se toca num valor)
+    const ROT_CAT = Object.fromEntries(LINHAS.map(([k, rot]) => [k, rot]));
+    Object.assign(ROT_CAT, { fora: "Não conta como custo (ex.: IVA)", irc: "Imposto sobre o lucro (IRC)" });
+    const SINAL = Object.fromEntries(LINHAS.map(([k, , sg]) => [k, sg]));
+    let livro = null;
+    const movimentos = () => (livro ||= (() => { const a = []; calcular(p.meses, a); return a; })());
+    const COLS = [["Mês"], ["O quê"], ["De onde vem"], ["Como entra"], ["Valor", 1]];
+    const linhaMov = (e, v) => [nmM(e.mes), e.desc, e.origem, e.nota || "", eur2(v)];
+    // agrupa movimentos: por categoria (ou por área), com subtotal
+    function agrupar(lista, chave, rotulo, valorDe) {
+      const g = new Map();
+      for (const e of lista) { const k = chave(e), v = valorDe(e); if (Math.abs(v) < 0.005) continue; const x = g.get(k) || { titulo: rotulo(k), soma: 0, linhas: [] }; x.soma += v; x.linhas.push([e, v]); g.set(k, x); }
+      return [...g.entries()].map(([k, x]) => ({ k, titulo: x.titulo, soma: x.soma, total: eur2(x.soma), linhas: x.linhas.sort((a, b) => a[0].mes.localeCompare(b[0].mes) || b[1] - a[1]).map(([e, v]) => linhaMov(e, v)) }));
+    }
+    ctx.origem?.registar("res-cel", (par) => {
+      const [cat, tipo, nome] = String(par).split("|");
+      const daqui = (e) => (tipo === "a" ? e.area === nome : tipo === "l" ? e.lojas && e.lojas[nome] != null : e.area != null);
+      const valorDe = (e) => (tipo === "l" ? e.lojas[nome] : e.valor);
+      const mv = movimentos().filter((e) => (cat === "*" ? true : e.cat === cat) && daqui(e));
+      const onde = tipo === "a" ? NOME_AREA[nome] : tipo === "l" ? nome : "Todas as áreas";
+      if (cat === "*") {
+        const gs = agrupar(mv, (e) => e.cat, (k) => (SINAL[k] < 0 ? "− " : "+ ") + (ROT_CAT[k] || k), valorDe).sort((a, b) => LINHAS.findIndex(([k]) => k === a.k) - LINHAS.findIndex(([k]) => k === b.k));
+        const res = gs.reduce((s2, g) => s2 + (SINAL[g.k] || 1) * g.soma, 0);
+        return { titulo: onde, valor: eur(res), periodo: p.nome + " · resultado", atualizado: atualFolhas(), contaTexto: "Rendimentos − gastos desta " + (tipo === "l" ? "loja" : "área") + ". Abre cada grupo para ver os movimentos.",
+          reg: { formato: "mov", colunas: COLS, grupos: gs, totalTexto: ["Resultado", eur2(res)], intro: "Cada grupo é uma linha da tabela; dentro estão os movimentos que a compõem." } };
+      }
+      const gs = tipo === "t" ? agrupar(mv, (e) => e.area, (k) => NOME_AREA[k] || k, valorDe) : agrupar(mv, (e) => e.desc.split(" · ")[0], (k) => k, valorDe).sort((a, b) => b.soma - a.soma);
+      const tot = mv.reduce((s2, e) => s2 + valorDe(e), 0);
+      return { titulo: (ROT_CAT[cat] || cat) + " · " + onde, valor: eur(tot), periodo: p.nome, atualizado: atualFolhas(),
+        reg: { formato: "mov", colunas: COLS, grupos: gs, totalTexto: ["Total", eur2(tot)], intro: tipo === "t" ? "Agrupado por área." : "Agrupado pelo que é; abre cada grupo para ver mês a mês." } };
+    });
     h += '<div class="kpis-mapa">' +
-      '<div class="kpi"><span>Rendimentos' + oi("res-rend", dO(t.vendas, regRend)) + '</span><b>' + eur(t.vendas) + "</b><small>barbearias, produtos, Academia e Tech</small></div>" +
-      '<div class="kpi"><span>Gastos' + oi("res-gastos", dO(gastos(t) - t.mercadorias, regGastos)) + '</span><b>' + eur(gastos(t) - t.mercadorias) + "</b><small>sem o IVA" + (r.irc ? " e sem o IRC" : "") + "</small></div>" +
+      '<div class="kpi"><span>Rendimentos' + oi("res-rend", () => ({ valor: eur(t.vendas), periodo: p.nome, atualizado: atualFolhas(), reg: { formato: "mov", colunas: COLS, grupos: agrupar(movimentos().filter((e) => e.cat === "vendas" && e.area), (e) => e.area, (k) => NOME_AREA[k], (e) => e.valor), totalTexto: ["Total", eur2(t.vendas)], intro: "Por área; abre cada uma para ver os movimentos." } })) + '</span><b>' + eur(t.vendas) + "</b><small>barbearias, produtos, Academia e Tech</small></div>" +
+      '<div class="kpi"><span>Gastos' + oi("res-gastos", () => { const CG = ["barbeiros", "responsaveis", "pessoal", "fse", "comuns", "gerais"], mv = movimentos();
+        const gs = agrupar(mv.filter((e) => e.area && CG.includes(e.cat)), (e) => e.cat, (k) => ROT_CAT[k], (e) => e.valor).sort((a, b) => CG.indexOf(a.k) - CG.indexOf(b.k));
+        const fo = agrupar(mv.filter((e) => e.cat === "fora" || e.cat === "irc"), (e) => e.cat, (k) => ROT_CAT[k] + " · não entra nos gastos", (e) => e.valor);
+        return { valor: eur(gastos(t) - t.mercadorias), periodo: p.nome, atualizado: atualFolhas(), reg: { formato: "mov", colunas: COLS, grupos: gs.concat(fo), totalTexto: ["Total dos gastos", eur2(gastos(t) - t.mercadorias)], intro: "Por tipo de gasto; abre cada um para ver de onde vem cada valor e como foi dividido." } }; }) + '</span><b>' + eur(gastos(t) - t.mercadorias) + "</b><small>sem o IVA" + (r.irc ? " e sem o IRC" : "") + "</small></div>" +
       '<div class="kpi"><span>Resultado antes do IRC' + oi("res-rai", dO(rai, regRai, eur(t.vendas) + " − " + eur(gastos(t) - t.mercadorias) + " = " + eur(rai))) + '</span><b class="' + (rai < 0 ? "neg" : "") + '">' + eur(rai) + "</b><small>margem " + (t.vendas ? pct(rai / t.vendas) : "—") + "</small></div>" +
       '<div class="kpi"><span>Resultado líquido' + oi("res-liq", dO(liq, regLiq, eur(rai) + " − " + eur(r.irc) + " = " + eur(liq))) + '</span><b class="' + (liq < 0 ? "neg" : "") + '">' + eur(liq) + "</b><small>" + (r.irc ? "depois de " + eur(r.irc) + " de IRC" : "sem IRC pago neste período") + "</small></div></div>";
-    h += '<div class="res-areas">' + AREAS.map(([k, n]) => { const x = r.areas[k], rr = resultado(x); return '<div class="res-area a-' + k + '"><span>' + esc(n) + '</span><b class="' + (rr < 0 ? "neg" : "") + '">' + eur(rr) + "</b><small>" + (x.vendas > 0 ? "margem " + pct(rr / x.vendas) : "sem vendas registadas") + "</small>" +
+    h += '<div class="res-areas">' + AREAS.map(([k, n]) => { const x = r.areas[k], rr = resultado(x); return '<div class="res-area a-' + k + '"><span>' + esc(n) + oi("res-cel", null, "*|a|" + k, n) + '</span><b class="' + (rr < 0 ? "neg" : "") + '">' + eur(rr) + "</b><small>" + (x.vendas > 0 ? "margem " + pct(rr / x.vendas) : "sem vendas registadas") + "</small>" +
       '<i class="res-barra" style="--p:' + (x.vendas > 0 ? Math.max(0, Math.min(1, rr / x.vendas)) : 0) + '"></i></div>'; }).join("") + "</div>";
-    h += '<section class="cartao-sec"><h3>Por área</h3>' + tabela(AREAS.map(([k, n]) => [n, r.areas[k]]).concat([["Total", t]]), "Rubrica") +
+    h += '<section class="cartao-sec"><h3>Por área</h3>' + tabela(AREAS.map(([k, n]) => [n, r.areas[k], ["a", k]]).concat([["Total", t, ["t", ""]]]), "Rubrica") +
       '<table class="crm-tabela fin-tab res-tab res-fim"><tbody><tr><td>Resultado antes do IRC</td><td class="n"><b>' + eur(rai) + '</b></td></tr><tr><td><span class="res-menos">−</span> IRC</td><td class="n">' + (r.irc ? eur(r.irc) : "—") + '</td></tr><tr class="tot"><td>Resultado líquido</td><td class="n ' + (liq < 0 ? "neg" : "") + '"><b>' + eur(liq) + "</b></td></tr></tbody></table></section>";
-    if (r.lojas.length) h += '<section class="cartao-sec"><h3>Barbearias, loja a loja</h3>' + tabela(r.lojas.map(([e, x]) => [e, x]).concat([["Total", r.areas.barbearias]]), "Rubrica") +
+    if (r.lojas.length) h += '<section class="cartao-sec"><h3>Barbearias, loja a loja</h3>' + tabela(r.lojas.map(([e, x]) => [e, x, ["l", e]]).concat([["Total", r.areas.barbearias, ["a", "barbearias"]]]), "Rubrica") +
       '<p class="nota-tab">As despesas comuns às barbearias, os produtos gastos, o outro pessoal e os custos gerais da área dividem-se pelas lojas na proporção da faturação de cada uma.</p></section>';
     // regra de divisão dos custos gerais
     const rg = regra(), somaP = AREAS.reduce((s, [k]) => s + (Number(rg.pesos?.[k]) || 0), 0);

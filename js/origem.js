@@ -48,6 +48,7 @@ export const ORIGENS = {
   "fin-partilhadas": ["Despesas partilhadas", F_FOLHA + " Lê-se a parte das despesas comuns a todo o grupo.", "Soma das despesas partilhadas em cada mês, sem IVA, e média dos meses com custos fiáveis.", ["partilhadas", "sem-iva", "copia", "media"]],
   "res-rend": ["Rendimentos", "Barbearias: " + F_FOLHA + " Produtos e 26 Tech: " + F_SAFT + " Academia: o valor escrito em Resultados ou, se não houver, o calculado pelos preços das formações.", "Barbearias + Produtos + Academia + 26 Tech, no período escolhido. As barbearias usam o «Total vendas» das folhas, por isso este valor não é o das contas oficiais.", ["rendimentos", "folha", "contas", "saft", "sem-iva"]],
   "res-gastos": ["Gastos", F_FOLHA, "Barbeiros + responsáveis de loja + outro pessoal + custos de cada área + despesas comuns, sem IVA. Não entram o IRC nem os produtos gastos nas barbearias (movimento interno).", ["gastos", "sem-iva", "imputacao", "autoconsumo"]],
+  "res-cel": ["De onde vem este valor", "Folhas mensais da Ondina & Maia (vendas das barbearias, barbeiros, despesas e pessoal) e faturas do MultiXop (produtos e 26 Tech).", "Cada linha abaixo é um movimento que entra neste valor. Quando um custo é de várias lojas ou áreas, aparece só a parte que cabe aqui e a regra usada para dividir.", ["folha", "imputacao", "comissao", "sem-iva"]],
   "res-rai": ["Resultado antes do IRC", "Rendimentos e gastos desta página.", "Rendimentos − Gastos. A margem é o resultado a dividir pelas vendas.", ["resultado", "margem-pct", "irc"]],
   "res-liq": ["Resultado líquido", "Rendimentos e gastos desta página e a rubrica IRC das folhas mensais.", "Resultado antes do IRC − IRC pago no período.", ["resultado", "irc"]],
   "bar-serv": ["Serviços", F_FOLHA + " Lê-se o quadro dos barbeiros da folha Faturação.", "Soma dos cortes, barbas e combos de todos os barbeiros no período.", ["folha"]],
@@ -90,15 +91,20 @@ const LIMITE = 80;
 export function criarOrigem({ S, esc, I, renderPainel }) {
   const fontes = new Map();
   // Regista a função que dá os dados do número (chamada só quando se abre o painel) e devolve o botão «i»
-  function i(k, fn) {
+  function i(k, fn, p, rotulo) {
     if (fn) fontes.set(k, fn);
     const o = ORIGENS[k]; if (!o) return "";
-    return '<button type="button" class="orig" data-acao="origem" data-k="' + k + '" aria-label="De onde vem: ' + esc(o[0]) + '" title="De onde vem?">' + ICONE_I + "</button>";
+    return '<button type="button" class="orig" data-acao="origem" data-k="' + k + '"' + (p != null ? ' data-p="' + esc(p) + '"' : "") + ' aria-label="De onde vem: ' + esc(rotulo || o[0]) + '" title="De onde vem?">' + ICONE_I + "</button>";
   }
-  function abrir(k) {
+  // um valor que se pode tocar para ver de onde vem (ex.: uma célula de tabela)
+  function valor(k, p, texto, rotulo) {
+    return '<button type="button" class="org-val" data-acao="origem" data-k="' + k + '" data-p="' + esc(p) + '" aria-label="' + esc(rotulo || "De onde vem") + '" title="Ver de onde vem">' + esc(texto) + "</button>";
+  }
+  function registar(k, fn) { fontes.set(k, fn); }
+  function abrir(k, p) {
     let d = {};
-    try { d = fontes.get(k)?.() || {}; } catch (e) { console.error(e); d = {}; }
-    S.aberto = { tipo: "origem", k, d, todos: false };
+    try { d = fontes.get(k)?.(p) || {}; } catch (e) { console.error(e); d = {}; }
+    S.aberto = { tipo: "origem", k, d, todos: false, todosG: {} };
     renderPainel(true);
   }
   function tabela(reg, todos) {
@@ -109,15 +115,29 @@ export function criarOrigem({ S, esc, I, renderPainel }) {
       (reg.total ? "<tfoot><tr>" + reg.total.map((c, j) => "<td" + (reg.colunas[j]?.[1] ? ' class="n"' : "") + "><b>" + esc(c ?? "") + "</b></td>").join("") + "</tr></tfoot>" : "") + "</table></div>" +
       (!todos && reg.linhas.length > LIMITE ? '<button class="btn sec" data-acao="org-todas">Mostrar as ' + reg.linhas.length.toLocaleString("pt-PT") + " linhas</button>" : "");
   }
+  function grupos(reg, a) {
+    const gs = reg.grupos.filter((g) => g.linhas.length);
+    const th = reg.colunas.map(([t, n]) => "<th" + (n ? ' class="n"' : "") + ">" + esc(t) + "</th>").join("");
+    const td = (l) => "<tr>" + l.map((c, j) => "<td" + (reg.colunas[j]?.[1] ? ' class="n"' : "") + ">" + esc(c ?? "—") + "</td>").join("") + "</tr>";
+    return '<div class="org-grupos">' + gs.map((g, gi) => {
+      const todas = a.todos || a.todosG?.[gi], ls = todas ? g.linhas : g.linhas.slice(0, LIMITE);
+      return "<details class=\"org-grupo\"" + (gs.length === 1 || g.aberto ? " open" : "") + "><summary><span class=\"org-g-t\">" + esc(g.titulo) + '</span><span class="org-g-n mono">' + g.linhas.length + '</span><b class="org-g-v">' + esc(g.total) + "</b></summary>" +
+        (g.nota ? '<p class="org-g-nota">' + esc(g.nota) + "</p>" : "") +
+        (reg.formato === "mov" ? '<ul class="org-movs">' + ls.map(([mes, oque, origem, nota, v]) => '<li><div class="org-m1"><b>' + esc(oque) + '</b><span class="mono">' + esc(v) + '</span></div><div class="org-m2">' + esc(mes) + " · " + esc(origem) + "</div>" + (nota ? '<div class="org-m3">' + esc(nota) + "</div>" : "") + "</li>").join("") + "</ul>"
+          : '<div class="tabela-scroll org-reg"><table class="crm-tabela fin-tab"><thead><tr>' + th + "</tr></thead><tbody>" + ls.map(td).join("") + "</tbody></table></div>") +
+        (!todas && g.linhas.length > LIMITE ? '<button class="btn sec" data-acao="org-todas" data-g="' + gi + '">Mostrar as ' + g.linhas.length.toLocaleString("pt-PT") + " linhas</button>" : "") + "</details>";
+    }).join("") + "</div>" + (reg.totalTexto ? '<p class="org-total"><span>' + esc(reg.totalTexto[0]) + "</span><b>" + esc(reg.totalTexto[1]) + "</b></p>" : "");
+  }
   function painel(a) {
     const o = ORIGENS[a.k]; if (!o) return "";
-    const [titulo, fonte, conta, termos] = o, d = a.d || {};
+    const d = a.d || {}, titulo = d.titulo || o[0], fonte = d.fonte || o[1], conta = d.contaTexto || o[2], termos = d.termos || o[3];
     let c = '<div class="p-topo"><span class="migalha">De onde vem este número?</span><button class="ib" data-acao="fechar" aria-label="Fechar">' + I.x + "</button></div>";
     c += '<div class="org-cab"><h2>' + esc(titulo) + "</h2>" + (d.valor != null ? '<b class="org-valor">' + esc(d.valor) + "</b>" : "") + (d.periodo ? '<span class="muted">' + esc(d.periodo) + "</span>" : "") + "</div>";
     c += '<section class="p-sec"><h3>De onde vem</h3><p>' + esc(fonte) + "</p>" + (d.atualizado ? '<p class="org-atual">' + esc(d.atualizado) + "</p>" : "") + "</section>";
     c += '<section class="p-sec"><h3>Como se calcula</h3><p>' + esc(conta) + "</p>" + (d.conta ? '<p class="org-conta mono">' + esc(d.conta) + "</p>" : "") + (d.nota ? '<p class="muted">' + esc(d.nota) + "</p>" : "") + "</section>";
-    if (d.reg && d.reg.linhas.length) c += '<section class="p-sec"><h3>Os registos <span class="mono">' + d.reg.linhas.length.toLocaleString("pt-PT") + "</span></h3>" + (d.reg.intro ? "<p>" + esc(d.reg.intro) + "</p>" : "") + tabela(d.reg, a.todos) + "</section>";
-    else if (d.reg) c += '<section class="p-sec"><h3>Os registos</h3><p class="muted">Não há registos neste período.</p></section>';
+    if (d.reg?.grupos) c += '<section class="p-sec"><h3>Os registos <span class="mono">' + d.reg.grupos.reduce((s, g) => s + g.linhas.length, 0).toLocaleString("pt-PT") + "</span></h3>" + (d.reg.intro ? "<p>" + esc(d.reg.intro) + "</p>" : "") + grupos(d.reg, a) + "</section>";
+    else if (d.reg && d.reg.linhas.length) c += '<section class="p-sec"><h3>Os registos <span class="mono">' + d.reg.linhas.length.toLocaleString("pt-PT") + "</span></h3>" + (d.reg.intro ? "<p>" + esc(d.reg.intro) + "</p>" : "") + tabela(d.reg, a.todos) + "</section>";
+    else if (d.reg && !d.reg.grupos) c += '<section class="p-sec"><h3>Os registos</h3><p class="muted">Não há registos neste período.</p></section>';
     if (termos?.length) c += '<section class="p-sec"><h3>Palavras usadas</h3><div class="org-termos">' + termos.filter((t) => GLOSSARIO[t]).map((t) => '<details><summary>' + esc(GLOSSARIO[t][0]) + "</summary><p>" + esc(GLOSSARIO[t][1]) + "</p></details>").join("") +
       '</div><a class="c-link" href="#glossario">Ver o glossário completo' + I.seta + "</a></section>";
     return c;
@@ -129,11 +149,11 @@ export function criarOrigem({ S, esc, I, renderPainel }) {
       '<dl class="org-gloss">' + ts.map(([t, def]) => "<dt>" + esc(t) + "</dt><dd>" + esc(def) + "</dd>").join("") + "</dl></section>";
   }
   function clique(acao, el) {
-    if (acao === "origem") { abrir(el.dataset.k); return true; }
-    if (acao === "org-todas" && S.aberto?.tipo === "origem") { S.aberto.todos = true; renderPainel(true); return true; }
+    if (acao === "origem") { abrir(el.dataset.k, el.dataset.p); return true; }
+    if (acao === "org-todas" && S.aberto?.tipo === "origem") { if (el.dataset.g != null) (S.aberto.todosG ||= {})[el.dataset.g] = true; else S.aberto.todos = true; renderPainel(true); return true; }
     return false;
   }
-  return { i, abrir, painel, vistaGlossario, clique };
+  return { i, valor, registar, abrir, painel, vistaGlossario, clique };
 }
 
 // Texto da última atualização, a partir de uma data e (opcional) ficheiro e pessoa

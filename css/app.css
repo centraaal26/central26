@@ -2970,3 +2970,31 @@ body.protegida img{-webkit-user-drag:none}
 .emp-lista li b{text-align:right}
 .emp-corrigir{border-left:3px solid var(--warn)}
 .emp-corrigir ul{margin:0;padding-left:20px;line-height:1.6}
+
+/* v1.72 · valores que se tocam para ver de onde vêm, e registos agrupados */
+.org-val{font:inherit;color:inherit;background:none;border:0;padding:2px 4px;margin:-2px -4px;border-radius:6px;cursor:pointer;text-decoration:underline dotted color-mix(in srgb,var(--b) 55%,transparent);text-underline-offset:3px}
+.org-val:hover,.org-val:focus-visible{background:var(--sunken);color:var(--b)}
+.org-val:focus-visible{outline:2px solid var(--b);outline-offset:1px}
+.org-grupos{display:flex;flex-direction:column;gap:6px}
+.org-grupo{border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.org-grupo>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;list-style:none}
+.org-grupo>summary::-webkit-details-marker{display:none}
+.org-grupo>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;flex:none}
+.org-grupo[open]>summary::before{transform:rotate(45deg)}
+.org-g-t{flex:1;min-width:0;font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.org-g-n{font-size:12px;color:var(--faint)}
+.org-g-v{font-family:var(--f-mono);font-size:13.5px;white-space:nowrap}
+.org-grupo .org-reg{margin:0 10px 10px}
+.org-grupo>.btn{margin:0 10px 10px}
+.org-g-nota{margin:0 12px 8px;font-size:13px;color:var(--muted)}
+.org-total{display:flex;justify-content:space-between;gap:12px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--sunken)}
+.org-total b{font-family:var(--f-mono)}
+.org-reg td{font-size:12.5px}
+.org-movs{list-style:none;margin:0 10px 10px;padding:0;border:1px solid var(--line);border-radius:8px;max-height:min(60vh,560px);overflow:auto}
+.org-movs li{padding:8px 10px;border-bottom:1px solid var(--line)}
+.org-movs li:last-child{border-bottom:0}
+.org-m1{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.org-m1 b{font-weight:600;font-size:13.5px;min-width:0;overflow-wrap:anywhere}
+.org-m1 .mono{font-size:13px;white-space:nowrap}
+.org-m2{font-size:12.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.org-m3{font-size:12.5px;color:var(--muted);margin-top:2px;padding-left:8px;border-left:2px solid var(--line);overflow-wrap:anywhere}

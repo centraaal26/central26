@@ -272,7 +272,7 @@ export function criarFinanceiro(ctx) {
   // v1.71: «De onde vem?» — última importação das folhas e o botão «i»
   const O = ctx.origem;
   const atualFolhas = () => { const u = F.meses.filter((m) => m.importado_em).sort((a, b) => String(b.importado_em).localeCompare(String(a.importado_em)))[0]; return u ? textoAtualizado(u.importado_em, u.ficheiro, ctx.nomeDe?.(u.importado_por)) : ""; };
-  const oi = (k, fn) => (O ? O.i(k, fn) : "");
+  const oi = (k, fn, p, rot) => (O ? O.i(k, fn, p, rot) : "");
   const RES = criarResultados({ ...ctx, oi, atualFolhas }, F, { custo, copias, mesesCom, nomeMes, rotulo });
   const FER = criarFerramentas({ ...ctx, oi, atualFolhas }, F, { custo, copias, mesesCom }, RES);
   const EMP = criarEmpresa({ ...ctx, oi }, F, { mesesCom, RES });

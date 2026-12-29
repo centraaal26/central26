@@ -530,6 +530,16 @@ Separador novo no Financeiro (só a direção), em `js/empresa.js`. Mostra a fic
 - **Ecrã:** ficha (sede, CAE, capital, gerência, marcas, certificações), sócios e participações, contas oficiais por ano com variação, «Ao lado da Central» (vendas oficiais vs. rendimentos e «Total vendas» das barbearias nos meses importados), situação (incidentes, consultas), atos registados e o que falta corrigir na Informa D&B.
 - O ⓘ das contas explica que a Central não calcula estes valores: só os mostra.
 
+
+### 3z-zi. Resultados: cada valor mostra de onde vem cada euro (v1.73)
+
+Pedido do Marcos: ver de onde vem cada gasto, não só o total.
+
+- `calcular(meses, razao)` em `js/resultados.js`: com uma lista em `razao`, regista cada movimento que entra nas contas: mês, área, tipo, a parte de cada loja, o que é (rubrica, barbeiro, pessoa), de onde vem (ficheiro e folha: Faturação, quadro dos barbeiros, Despesas, RH; MultiXop; escrito à mão) e como entra (ex.: «88,7 % de 1800 € para Barbearias, pelas vendas de cada área; dividido pelas lojas pela faturação: Madalena 24 %…»). Usa as mesmas contas que os totais, por isso a soma bate sempre.
+- Nas tabelas «Por área» e «Barbearias, loja a loja», cada valor tem sublinhado pontilhado e abre os movimentos (`origem.valor("res-cel", "cat|a|área" | "cat|l|loja" | "cat|t|")`). O ⓘ de cada coluna e de cada cartão de área mostra o resultado com todos os grupos.
+- Os ⓘ de Rendimentos e Gastos passam a mostrar os movimentos agrupados (por área e por tipo de gasto). Os Gastos mostram também, à parte, o que não entra (IVA, IRC).
+- `js/origem.js`: os registos podem vir em grupos (`reg.grupos`, abrem e fecham) e no formato de movimento (`reg.formato = "mov"`); `origem.i(k, fn, p)` e `origem.valor(...)` passam um parâmetro ao painel.
+
 ### 3z-zd. Código do colega e sorteio (eventos, v1.68)
 1. Corre `supabase/70-eventos-codigo-colega.sql` e publica a função `woo` atualizada.
 - Num evento com o código do colega ligado (`ev_eventos.colega_ativo`, desconto em `colega_pct`, 5 % no The Real Cut), cada encomenda de bilhetes do site recebe um código próprio (ex.: `COLEGA-7K2QX`). A função `woo` cria-o no site como cupão (só para os bilhetes do evento, não junta com outros códigos, acaba no dia a seguir ao evento), no relógio de 10 em 10 minutos, antes de enviar os bilhetes.

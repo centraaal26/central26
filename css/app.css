@@ -2916,3 +2916,9 @@ body.protegida img{-webkit-user-drag:none}
 .ct-res-pill.r-nao_interessado{color:var(--danger);border-color:currentColor}
 .prs-seq{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:8px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
 .mk66-so{margin:6px 0 0;font-size:13px}
+
+/* v1.70 · simulador de preços dos produtos (Comercial → Mais) */
+.tag-mini{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;border:1px solid var(--line);font-size:11px;color:var(--muted);vertical-align:1px}
+.sim-tab input.res-aj-in::placeholder{color:var(--faint,var(--muted))}
+.sim-tab td:first-child{min-width:11em}
+.sim-tab td.n{white-space:nowrap}

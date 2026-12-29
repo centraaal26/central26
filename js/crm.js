@@ -244,13 +244,13 @@ export function criarCrm(ctx) {
     if (C.tab === "abordar") C.tab = "hoje";
     const nHoje = C.estado === "pronto" ? contagemHoje() : 0;
     const tabs = [["hoje", "Hoje" + (nHoje ? ' <span class="n">' + nHoje + "</span>" : "")], ["clientes", "Clientes e leads"], ["funil", "Funil"], ["mapa", "Mapa"], ["analise", "Análise"]];
-    const mais = [["proformas", "Proformas"], ...(ctx.loja ? [["loja", "Loja online"]] : []), ...(ctx.credito ? [["credito", "Simulador 26 Tech"]] : []), ...(podeImportar(S.eu) ? [["importar", "Importar"]] : [])];
+    const mais = [["proformas", "Proformas"], ...(ctx.loja ? [["loja", "Loja online"]] : []), ...(eGestor(S.eu) ? [["precos", "Simulador de preços"]] : []), ...(ctx.credito ? [["credito", "Simulador 26 Tech"]] : []), ...(podeImportar(S.eu) ? [["importar", "Importar"]] : [])];
     const emMais = mais.find(([k]) => k === C.tab);
     h += '<div class="tabs" role="tablist">' + tabs.map(([k, r]) => '<button class="tab" role="tab" data-acao="crm-tab" data-tab="' + k + '" aria-selected="' + (C.tab === k) + '">' + r + "</button>").join("") +
       '<button class="tab tab-mais" data-acao="crm-mais" aria-expanded="' + !!(C.maisAberto || emMais) + '" aria-selected="' + !!emMais + '">' + (emMais ? "Mais: " + emMais[1] : "Mais") + ' <span aria-hidden="true">▾</span></button></div>';
     if (C.maisAberto || emMais) h += '<div class="crm-mais" role="group" aria-label="Mais">' + mais.map(([k, r]) => '<button class="chip-m' + (C.tab === k ? " on" : "") + '" data-acao="crm-tab" data-tab="' + k + '">' + r + "</button>").join("") + "</div>";
     if (C.tab === "credito" && ctx.credito) return h + ctx.credito.vista();
-    if (["clientes", "funil", "mapa", "analise"].includes(C.tab) && C.estado === "pronto")
+    if (["clientes", "funil", "mapa", "analise", "precos"].includes(C.tab) && C.estado === "pronto")
       h += '<div class="crm-marcas" role="group" aria-label="Marca">' + [["todas", "Tudo"], ["twentysix", "TwentySix"], ["tech", "26 Tech"], ["grooms", "Grooms"]].map(([k, r]) =>
         '<button data-acao="crm-marca" data-m="' + k + '" aria-pressed="' + (C.marca === k) + '"' + (k !== "todas" ? ' data-marca-cor="' + k + '"' : "") + "><i></i>" + r + "</button>").join("") + "</div>";
     if (C.estado === "erro") {
@@ -266,6 +266,7 @@ export function criarCrm(ctx) {
     if (C.tab === "loja" && ctx.loja) return h + ctx.loja.vista({ dado, barrasMes, barrasH });
     if (C.tab === "funil") return h + vistaFunil();
     if (C.tab === "analise") return h + vistaAnalise();
+    if (C.tab === "precos" && eGestor(S.eu)) return h + vistaPrecos();
     if (C.tab === "proformas" && ctx.vistaProformas) return h + ctx.vistaProformas();
     if (C.tab === "mapa") return h + MAPA.vista();
     if (C.tab === "importar") return h + vistaImportar();
@@ -602,6 +603,66 @@ export function criarCrm(ctx) {
     return h;
   }
 
+  /* ---------- v1.70: simulador de preços dos produtos (TwentySix e 26 Tech) ---------- */
+  const lerPct = (x) => { const v = parseFloat(String(x).replace(/\s/g, "").replace("−", "-").replace(",", ".")); return Number.isFinite(v) ? v : null; };
+  const simP = () => (C.simP ||= { meses: 12, preco: 0, perda: 0, custo: 0, novos: {} });
+  function vistaPrecos() {
+    const P = simP(), marca = C.marca === "grooms" ? "todas" : C.marca;
+    const desde = new Date(); desde.setMonth(desde.getMonth() - P.meses); const dIni = ymd(desde);
+    const uni = (v) => (v.tipo === "NC" ? -Math.abs(+v.qtd) : +v.qtd);
+    const por = new Map();
+    for (const v of vendasDe(marca)) {
+      if (!v.produto_codigo || (v.data || "") < dIni || C.produtos[v.produto_codigo]?.linha === "servicos" || C.produtos[v.produto_codigo]?.linha === "portes") continue;
+      const x = por.get(v.produto_codigo) || { cod: v.produto_codigo, desc: C.produtos[v.produto_codigo]?.descricao || v.descricao, linha: C.produtos[v.produto_codigo]?.linha || "", q: 0, val: 0 };
+      x.q += uni(v); x.val += +v.valor; por.set(v.produto_codigo, x);
+    }
+    const prods = [...por.values()].filter((x) => x.q > 0 && x.val > 0).sort((a, b) => b.val - a.val);
+    const m = P.meses, fP = 1 + P.preco / 100, fQ = 1 - P.perda / 100, fC = 1 + P.custo / 100;
+    const A = { val: 0, marg: 0, valCom: 0 }, Sx = { val: 0, marg: 0, valCom: 0 };
+    let semCusto = 0, mUni1 = 0; // margem por mês com os preços novos e as unidades de hoje (para o ponto de equilíbrio)
+    const linhas = prods.map((x) => {
+      const q = x.q / m, preco = x.val / x.q, novo = P.novos[x.cod] ?? preco * fP, q1 = q * fQ, custo = C.custos?.[x.cod];
+      const a = { val: q * preco, marg: custo == null ? null : q * (preco - custo) }, s1 = { val: q1 * novo, marg: custo == null ? null : q1 * (novo - custo * fC) };
+      A.val += a.val; Sx.val += s1.val;
+      if (custo == null) semCusto++; else { A.marg += a.marg; Sx.marg += s1.marg; A.valCom += a.val; Sx.valCom += s1.val; mUni1 += q * (novo - custo * fC); }
+      return { x, q, preco, novo, custo, a, s: s1, mudou: P.novos[x.cod] != null };
+    });
+    const sinal = (d) => (d > 0 ? "+" : d < 0 ? "−" : "") + eur(Math.abs(d));
+    const delta = (a, b) => { const d = b - a; return '<small class="' + (Math.abs(d) < 0.5 ? "" : d > 0 ? "sim-mais" : "sim-menos") + '">' + (Math.abs(d) < 0.5 ? "sem mudança" : sinal(d) + " por mês") + "</small>"; };
+    const pctTxt = (v) => (Math.round(v * 10) / 10).toLocaleString("pt-PT") + " %";
+    const nomeMarca = marca === "tech" ? "26 Tech" : marca === "twentysix" ? "TwentySix" : "TwentySix e 26 Tech";
+    let h = '<p class="nota-tab">Muda os preços dos produtos ' + esc(nomeMarca) + " e vê o efeito nas vendas e na margem por mês. A base são as vendas do MultiXop " +
+      (P.meses === 12 ? "dos últimos 12 meses" : "dos últimos " + P.meses + " meses") + ", a dividir pelos meses; o preço de hoje é o preço médio a que cada produto foi vendido (sem IVA, já com os descontos dos clientes). " +
+      "A margem usa o custo de cada produto, que se escreve em Análise → Margens. Nada do que mudas aqui altera preços: é só uma simulação.</p>";
+    h += '<div class="ferr"><label class="sr" for="sp-meses">Base</label><select id="sp-meses" class="sel">' + [[3, "Últimos 3 meses"], [6, "Últimos 6 meses"], [12, "Últimos 12 meses"]].map(([k, r]) => '<option value="' + k + '"' + (P.meses === k ? " selected" : "") + ">" + r + "</option>").join("") + "</select>" +
+      '<button class="btn sec" data-acao="sp-repor">Repor</button></div>';
+    if (!prods.length) return h + '<div class="vazio"><h3>Sem vendas neste período</h3><p>Escolhe outra marca ou um período maior.</p></div>';
+    const campo = (k, rot, nota) => '<label>' + esc(rot) + '<span><input id="sp-' + k + '" inputmode="decimal" value="' + esc(String(P[k] || 0).replace(".", ",")) + '">%</span><small class="muted">' + esc(nota) + "</small></label>";
+    h += '<section class="cartao-sec"><h3>O que queres testar</h3><div class="res-pesos sim-campos">' +
+      campo("preco", "Mudança de preço em todos", "ex.: 5 sobe 5 %, −5 baixa") + campo("perda", "Unidades perdidas", "clientes que compram menos (−: ganhas)") + campo("custo", "Mudança no custo", "ex.: o fornecedor sobe 3 %") + "</div>" +
+      '<p class="muted" style="margin:0">Na tabela podes escrever o preço novo de um produto em particular; esse fica fixo e não segue a percentagem.</p></section>';
+    const pM = (o) => (o.valCom ? Math.round((o.marg / o.valCom) * 100) : 0);
+    h += '<div class="kpis-mapa sim-kpis">' +
+      '<div class="kpi"><span>Vendas por mês</span><b>' + eur(Sx.val) + "</b>" + delta(A.val, Sx.val) + "</div>" +
+      '<div class="kpi"><span>Margem por mês</span><b>' + eur(Sx.marg) + "</b>" + delta(A.marg, Sx.marg) + "</div>" +
+      '<div class="kpi"><span>Margem sobre as vendas</span><b>' + pM(Sx) + ' %</b><small class="muted">hoje ' + pM(A) + " %</small></div>" +
+      '<div class="kpi"><span>Num ano</span><b class="' + (Sx.marg - A.marg < -0.5 ? "neg" : "") + '">' + sinal((Sx.marg - A.marg) * 12) + "</b><small>de margem</small></div></div>";
+    // ponto de equilíbrio: quantas unidades se podem perder (ou é preciso ganhar) para a margem ficar igual
+    if (mUni1 > 0 && Math.abs(mUni1 - A.marg) > 0.5 && A.marg > 0) {
+      const q = 1 - A.marg / mUni1;
+      h += '<div class="aviso sim-eq"><span>' + (q > 0 ? "Com estes preços e custos, podem perder-se até <b>" + pctTxt(q * 100) + " das unidades</b> e a margem fica igual à de hoje."
+        : "Com estes preços e custos, para a margem ficar igual à de hoje seria preciso vender <b>" + pctTxt(-q * 100) + " mais unidades</b>.") + "</span></div>";
+    }
+    if (semCusto) h += '<div class="aviso"><span>' + semCusto + (semCusto === 1 ? " produto não tem" : " produtos não têm") + " custo: contam nas vendas, mas não na margem. Preenche-o em Análise → Margens.</span></div>";
+    h += '<section class="cartao-sec"><h3>Por produto</h3><div class="tabela-scroll"><table class="crm-tabela fin-tab sim-tab"><thead><tr><th>Produto</th><th class="n">Un./mês</th><th class="n">Preço hoje</th><th class="n">Preço novo</th><th class="n">Custo</th><th class="n">Vendas/mês</th><th class="n">Margem/mês</th></tr></thead><tbody>' +
+      linhas.map((l, i) => "<tr><td>" + esc(l.x.desc) + (l.x.linha === "tech" && marca === "todas" ? ' <span class="tag-mini">26 Tech</span>' : "") + '</td><td class="n">' + (Math.round(l.q * 10) / 10).toLocaleString("pt-PT") + '</td><td class="n">' + eur(l.preco, 2) + "</td>" +
+        '<td class="n"><label class="sr" for="sp-p-' + i + '">Preço novo de ' + esc(l.x.desc) + '</label><input class="res-aj-in" id="sp-p-' + i + '" data-sp-preco="' + esc(l.x.cod) + '" inputmode="decimal" placeholder="' + esc(l.novo.toFixed(2).replace(".", ",")) + '" value="' + (l.mudou ? esc(String(l.novo).replace(".", ",")) : "") + '"></td>' +
+        '<td class="n">' + (l.custo == null ? '<span class="muted">—</span>' : eur(l.custo * fC, 2)) + '</td><td class="n">' + eur(l.s.val) + '<small class="res-serv ' + (l.s.val - l.a.val < -0.5 ? "sim-menos" : l.s.val - l.a.val > 0.5 ? "sim-mais" : "") + '">' + sinal(l.s.val - l.a.val) + "</small></td>" +
+        '<td class="n">' + (l.s.marg == null ? '<span class="muted">sem custo</span>' : "<b>" + eur(l.s.marg) + '</b><small class="res-serv ' + (l.s.marg - l.a.marg < -0.5 ? "sim-menos" : l.s.marg - l.a.marg > 0.5 ? "sim-mais" : "") + '">' + sinal(l.s.marg - l.a.marg) + "</small>") + "</td></tr>").join("") +
+      "</tbody></table></div></section>";
+    return h;
+  }
+
   function secaoMargens(vendas) {
     if (!C.custos) return "";
     const g = eGestor(S.eu), uni = (v) => (v.tipo === "NC" ? -Math.abs(+v.qtd) : +v.qtd);
@@ -822,7 +883,8 @@ export function criarCrm(ctx) {
     if (MAPA.clique(acao, el)) return true;
     const id = el.dataset.id;
     switch (acao) {
-      case "crm-tab": C.tab = el.dataset.tab; if (!["proformas", "loja", "credito", "importar"].includes(C.tab)) C.maisAberto = false; render(); return true;
+      case "crm-tab": C.tab = el.dataset.tab; if (!["proformas", "loja", "credito", "importar", "precos"].includes(C.tab)) C.maisAberto = false; render(); return true;
+      case "sp-repor": C.simP = null; render(); return true;
       case "crm-mais": C.maisAberto = !C.maisAberto; render(); return true;
       case "crm-hoje-reg": { const k = el.dataset.chave; C.rapAberto.has(k) ? C.rapAberto.delete(k) : C.rapAberto.add(k); if (C.rapData?.chave === k) C.rapData = null; render(); return true; }
       case "crm-hoje-wa": { const k = el.dataset.chave; C.rapAberto.add(k); C.rapCanal[k] = el.dataset.canal || "whatsapp"; setTimeout(render, 400); return true; } // o link abre o WhatsApp ou a chamada
@@ -896,6 +958,19 @@ export function criarCrm(ctx) {
   function mudar(e) {
     if (MAPA.mudar(e)) return true;
     const t = e.target, id = S.aberto?.tipo === "cliente" ? S.aberto.id : null;
+    // v1.70: simulador de preços dos produtos
+    if (t.id === "sp-meses") { simP().meses = +t.value || 12; render(); return true; }
+    if (/^sp-(preco|perda|custo)$/.test(t.id)) {
+      const v = lerPct(t.value);
+      if (v == null || (t.id === "sp-perda" && (v < -90 || v > 90)) || (t.id !== "sp-perda" && (v < -90 || v > 300))) { toast("Escreve uma percentagem válida (ex.: 5 ou −5).", true); render(); return true; }
+      simP()[t.id.slice(3)] = v; render(); return true;
+    }
+    if (t.dataset.spPreco) {
+      const cod = t.dataset.spPreco, v = t.value.trim() === "" ? null : lerPct(t.value);
+      if (v != null && (isNaN(v) || v <= 0)) { toast("Escreve um preço válido.", true); render(); return true; }
+      if (v == null) delete simP().novos[cod]; else simP().novos[cod] = v;
+      render(); return true;
+    }
     const filtros = { "crm-fetapa": "fEtapa", "crm-festado": "fEstado", "crm-fdist": "fDistrito", "crm-fresp": "fResp", "crm-ordem": "ordem", "crm-fundist": "funilDistrito", "crm-funresp": "funilResp", "crm-periodo": "periodo" };
     if (filtros[t.id]) { C[filtros[t.id]] = t.value; C.pag = 1; render(); return true; }
     if (t.id === "crm-msg-repor" && eGestor(S.eu)) {

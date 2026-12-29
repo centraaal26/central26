@@ -496,6 +496,17 @@ Preparado na v1.51.0; falta só o nome, que a direção escolhe. Com o endereço
 - Na ficha do cliente, **Marca** tem «Automática (pelas compras)», «TwentySix», «26 Tech» e «Grooms». Na automática, quem comprou um equipamento da linha 26 Tech aparece também na 26 Tech. Uma marca escolhida à mão manda: o cliente só aparece nessa marca, e as tarefas e a mensagem de reposição usam-na.
 - 29/12: Rogério Parente e Joel Jesus Gomes Ramalho passaram a TwentySix (tinham comprado uma máquina de espuma e por isso apareciam na 26 Tech).
 
+
+### 3z-zf · Simulador de preços dos produtos (v1.70)
+
+Comercial → Mais → **Simulador de preços** (só gestores). Faz para os produtos TwentySix e 26 Tech o que o simulador da barbearia faz com o preço do corte.
+
+- Base: vendas do MultiXop (`crm_vendas`) dos últimos 3, 6 ou 12 meses, a dividir pelos meses. Notas de crédito descontam unidades. Serviços e portes ficam de fora.
+- Preço de hoje = preço médio de venda (sem IVA, já com descontos). Custo = `crm_custos` (escrito em Análise → Margens).
+- Entradas: mudança de preço em todos (%), unidades perdidas (%), mudança no custo (%) e preço novo por produto (fica fixo).
+- Saídas: vendas e margem por mês com a diferença, margem sobre as vendas, diferença num ano e quantas unidades se podem perder (ou é preciso ganhar) para a margem ficar igual.
+- Os filtros de marca (Tudo, TwentySix, 26 Tech) aplicam-se. Não altera preços em lado nenhum.
+
 ### 3z-zd. Código do colega e sorteio (eventos, v1.68)
 1. Corre `supabase/70-eventos-codigo-colega.sql` e publica a função `woo` atualizada.
 - Num evento com o código do colega ligado (`ev_eventos.colega_ativo`, desconto em `colega_pct`, 5 % no The Real Cut), cada encomenda de bilhetes do site recebe um código próprio (ex.: `COLEGA-7K2QX`). A função `woo` cria-o no site como cupão (só para os bilhetes do evento, não junta com outros códigos, acaba no dia a seguir ao evento), no relógio de 10 em 10 minutos, antes de enviar os bilhetes.

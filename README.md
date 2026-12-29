@@ -507,6 +507,19 @@ Comercial → Mais → **Simulador de preços** (só gestores). Faz para os prod
 - Saídas: vendas e margem por mês com a diferença, margem sobre as vendas, diferença num ano e quantas unidades se podem perder (ou é preciso ganhar) para a margem ficar igual.
 - Os filtros de marca (Tudo, TwentySix, 26 Tech) aplicam-se. Não altera preços em lado nenhum.
 
+
+### 3z-zg. «De onde vem?», registos e glossário (v1.71)
+
+Pedido do Marcos: perceber de onde vêm os valores. Módulo novo `js/origem.js`.
+
+- **Botão ⓘ** ao lado de cada número (Financeiro: Resumo, Resultados, Barbeiros, Simulador; Comercial: Análise, Margens, Indicadores, Simulador de preços; Lojas → Marcações). Abre um painel com:
+  - **De onde vem:** a fonte (folhas mensais, SAF-T do MultiXop, exportação do Booknetic) e a data, o ficheiro e a pessoa da última importação.
+  - **Como se calcula:** a conta em português simples e, quando dá, a conta com os números (ex.: «Total 118 500 € ÷ 3 = 39 500 €»).
+  - **Os registos:** as linhas que entram na conta (faturas, linhas da folha, barbeiros, produtos, clientes), com total igual ao número. Mostra 80 linhas e o botão «Mostrar as N linhas».
+  - **Palavras usadas:** termos do glossário, abertos ali mesmo.
+- Cada módulo regista o número ao desenhar: `origem.i(chave, () => ({ valor, periodo, atualizado, conta, reg: { colunas, linhas, total, intro } }))`. A função só corre quando se toca no ⓘ. Textos fixos (título, fonte, conta, termos) em `ORIGENS`.
+- **Glossário:** página `#glossario` (Mais → Glossário e ligação no Financeiro), com os termos de `GLOSSARIO`.
+
 ### 3z-zd. Código do colega e sorteio (eventos, v1.68)
 1. Corre `supabase/70-eventos-codigo-colega.sql` e publica a função `woo` atualizada.
 - Num evento com o código do colega ligado (`ev_eventos.colega_ativo`, desconto em `colega_pct`, 5 % no The Real Cut), cada encomenda de bilhetes do site recebe um código próprio (ex.: `COLEGA-7K2QX`). A função `woo` cria-o no site como cupão (só para os bilhetes do evento, não junta com outros códigos, acaba no dia a seguir ao evento), no relógio de 10 em 10 minutos, antes de enviar os bilhetes.

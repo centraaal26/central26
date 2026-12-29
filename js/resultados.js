@@ -17,6 +17,7 @@ const resultado = (x) => x.vendas + x.autoconsumo - gastos(x);
 
 export function criarResultados(ctx, F, u) {
   const { esc, toast, falha, render, api } = ctx;
+  const oi = ctx.oi || (() => ""), atualFolhas = ctx.atualFolhas || (() => "");
   const { custo, copias, mesesCom, nomeMes } = u;
 
   // ---------- para onde vai cada rubrica ----------
@@ -150,11 +151,22 @@ export function criarResultados(ctx, F, u) {
     const p = periodo(), r = calcular(p.meses), t = r.total, rai = resultado(t), liq = rai - r.irc;
     let h = barra(p, "Rendimentos e gastos de cada área, como no mapa do contabilista. Valores sem IVA nas despesas e no Multixop; a faturação das barbearias é a da folha.");
     h += avisosHtml(r);
+    // v1.71: registos de cada número
+    const eur2 = (v) => (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+    const nmM = (m) => MES_L[+m.slice(5) - 1].replace(/^./, (x) => x.toUpperCase()) + " " + m.slice(0, 4);
+    const regRend = () => { const ls = []; for (const m of p.meses) { const rm = calcular([m]); for (const [k, n] of AREAS) if (Math.abs(rm.areas[k].vendas) > 0.005) ls.push([nmM(m), n, eur2(rm.areas[k].vendas)]); }
+      return { colunas: [["Mês"], ["Área"], ["Valor", 1]], linhas: ls, total: ["Total", "", eur2(t.vendas)], intro: "Barbearias: faturação das folhas mensais. Produtos e 26 Tech: faturas do MultiXop. Academia: receita escrita ou calculada." }; };
+    const TIPOS = [["barbeiros", "Barbeiros"], ["responsaveis", "Responsáveis de loja"], ["pessoal", "Outro pessoal"], ["fse", "Custos da área"], ["comuns", "Despesas comuns às barbearias"], ["gerais", "Custos gerais imputados"]];
+    const regGastos = () => ({ colunas: [["Área"], ["Gasto"], ["Valor", 1]], linhas: AREAS.flatMap(([k, n]) => TIPOS.filter(([c]) => Math.abs(r.areas[k][c]) > 0.005).map(([c, rot]) => [n, rot, eur2(r.areas[k][c])])),
+      total: ["Total", "", eur2(gastos(t) - t.mercadorias)], intro: "Os custos gerais imputados vêm destas despesas partilhadas: " + Object.entries(r.geralRub).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => (k.startsWith("Pessoal: ") ? k : u.rotulo?.(k) || k) + " " + eur(v)).join(", ") + (Object.keys(r.geralRub).length > 8 ? "…" : ".") });
+    const regRai = () => ({ colunas: [["Parcela"], ["Valor", 1]], linhas: [["Rendimentos", eur2(t.vendas)], ["Gastos", "−" + eur2(gastos(t) - t.mercadorias)]], total: ["Resultado antes do IRC", eur2(rai)] });
+    const regLiq = () => ({ colunas: [["Parcela"], ["Valor", 1]], linhas: [["Resultado antes do IRC", eur2(rai)], ["IRC pago no período", "−" + eur2(r.irc)]], total: ["Resultado líquido", eur2(liq)] });
+    const dO = (v, reg, conta) => () => ({ valor: eur(v), periodo: p.nome, atualizado: atualFolhas(), reg: reg(), conta });
     h += '<div class="kpis-mapa">' +
-      '<div class="kpi"><span>Rendimentos</span><b>' + eur(t.vendas) + "</b><small>barbearias, produtos, Academia e Tech</small></div>" +
-      '<div class="kpi"><span>Gastos</span><b>' + eur(gastos(t) - t.mercadorias) + "</b><small>sem o IVA" + (r.irc ? " e sem o IRC" : "") + "</small></div>" +
-      '<div class="kpi"><span>Resultado antes do IRC</span><b class="' + (rai < 0 ? "neg" : "") + '">' + eur(rai) + "</b><small>margem " + (t.vendas ? pct(rai / t.vendas) : "—") + "</small></div>" +
-      '<div class="kpi"><span>Resultado líquido</span><b class="' + (liq < 0 ? "neg" : "") + '">' + eur(liq) + "</b><small>" + (r.irc ? "depois de " + eur(r.irc) + " de IRC" : "sem IRC pago neste período") + "</small></div></div>";
+      '<div class="kpi"><span>Rendimentos' + oi("res-rend", dO(t.vendas, regRend)) + '</span><b>' + eur(t.vendas) + "</b><small>barbearias, produtos, Academia e Tech</small></div>" +
+      '<div class="kpi"><span>Gastos' + oi("res-gastos", dO(gastos(t) - t.mercadorias, regGastos)) + '</span><b>' + eur(gastos(t) - t.mercadorias) + "</b><small>sem o IVA" + (r.irc ? " e sem o IRC" : "") + "</small></div>" +
+      '<div class="kpi"><span>Resultado antes do IRC' + oi("res-rai", dO(rai, regRai, eur(t.vendas) + " − " + eur(gastos(t) - t.mercadorias) + " = " + eur(rai))) + '</span><b class="' + (rai < 0 ? "neg" : "") + '">' + eur(rai) + "</b><small>margem " + (t.vendas ? pct(rai / t.vendas) : "—") + "</small></div>" +
+      '<div class="kpi"><span>Resultado líquido' + oi("res-liq", dO(liq, regLiq, eur(rai) + " − " + eur(r.irc) + " = " + eur(liq))) + '</span><b class="' + (liq < 0 ? "neg" : "") + '">' + eur(liq) + "</b><small>" + (r.irc ? "depois de " + eur(r.irc) + " de IRC" : "sem IRC pago neste período") + "</small></div></div>";
     h += '<div class="res-areas">' + AREAS.map(([k, n]) => { const x = r.areas[k], rr = resultado(x); return '<div class="res-area a-' + k + '"><span>' + esc(n) + '</span><b class="' + (rr < 0 ? "neg" : "") + '">' + eur(rr) + "</b><small>" + (x.vendas > 0 ? "margem " + pct(rr / x.vendas) : "sem vendas registadas") + "</small>" +
       '<i class="res-barra" style="--p:' + (x.vendas > 0 ? Math.max(0, Math.min(1, rr / x.vendas)) : 0) + '"></i></div>'; }).join("") + "</div>";
     h += '<section class="cartao-sec"><h3>Por área</h3>' + tabela(AREAS.map(([k, n]) => [n, r.areas[k]]).concat([["Total", t]]), "Rubrica") +
@@ -200,10 +212,14 @@ export function criarResultados(ctx, F, u) {
     if (!L.length) return h + '<div class="vazio"><h3>Ainda não há barbeiros neste período</h3><p>Volta a importar as folhas mensais no separador Importar: a app lê o quadro dos barbeiros da folha Faturação.</p></div>';
     const t = L.reduce((s, x) => ({ serv: s.serv + x.cabelos + x.barbas + x.combos, fat: s.fat + x.valor_total, pago: s.pago + x.total }), { serv: 0, fat: 0, pago: 0 });
     const resp = F.responsaveis.filter((r) => p.meses.includes(r.mes));
-    h += '<div class="kpis-mapa"><div class="kpi"><span>Serviços</span><b>' + Math.round(t.serv).toLocaleString("pt-PT") + "</b><small>cortes, barbas e combos</small></div>" +
-      '<div class="kpi"><span>Faturado pelos barbeiros</span><b>' + eur(t.fat) + "</b><small>" + (t.serv ? (t.fat / t.serv).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " € por serviço" : "") + "</small></div>" +
-      '<div class="kpi"><span>Pago aos barbeiros</span><b>' + eur(t.pago) + "</b><small>comissões e extras" + (resp.length ? " · mais " + eur(resp.reduce((s, r) => s + Number(r.valor), 0)) + " aos responsáveis" : "") + "</small></div>" +
-      '<div class="kpi"><span>Fica para a empresa</span><b>' + eur(t.fat - t.pago) + "</b><small>" + (t.fat ? pct((t.fat - t.pago) / t.fat) + " do faturado" : "") + "</small></div></div>";
+    const regB = (campo) => () => ({ colunas: [["Barbeiro"], ["Loja"], [campo === "serv" ? "Serviços" : campo === "fat" ? "Faturado" : campo === "pago" ? "Pago" : "Fica para a empresa", 1]],
+      linhas: L.slice().sort((a, b) => b.valor_total - a.valor_total).map((x) => [x.barbeiro, x.loja, campo === "serv" ? Math.round(x.cabelos + x.barbas + x.combos).toLocaleString("pt-PT") : eur(campo === "fat" ? x.valor_total : campo === "pago" ? x.total : x.valor_total - x.total)]),
+      total: ["Total", "", campo === "serv" ? Math.round(t.serv).toLocaleString("pt-PT") : eur(campo === "fat" ? t.fat : campo === "pago" ? t.pago : t.fat - t.pago)], intro: "Uma linha por barbeiro, somando os meses do período." });
+    const dB = (v, campo, conta) => () => ({ valor: v, periodo: p.nome, atualizado: atualFolhas(), reg: regB(campo)(), conta });
+    h += '<div class="kpis-mapa"><div class="kpi"><span>Serviços' + oi("bar-serv", dB(Math.round(t.serv).toLocaleString("pt-PT"), "serv")) + '</span><b>' + Math.round(t.serv).toLocaleString("pt-PT") + "</b><small>cortes, barbas e combos</small></div>" +
+      '<div class="kpi"><span>Faturado pelos barbeiros' + oi("bar-fat", dB(eur(t.fat), "fat")) + '</span><b>' + eur(t.fat) + "</b><small>" + (t.serv ? (t.fat / t.serv).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " € por serviço" : "") + "</small></div>" +
+      '<div class="kpi"><span>Pago aos barbeiros' + oi("bar-pago", dB(eur(t.pago), "pago")) + '</span><b>' + eur(t.pago) + "</b><small>comissões e extras" + (resp.length ? " · mais " + eur(resp.reduce((s, r) => s + Number(r.valor), 0)) + " aos responsáveis" : "") + "</small></div>" +
+      '<div class="kpi"><span>Fica para a empresa' + oi("bar-emp", dB(eur(t.fat - t.pago), "emp", eur(t.fat) + " − " + eur(t.pago) + " = " + eur(t.fat - t.pago))) + '</span><b>' + eur(t.fat - t.pago) + "</b><small>" + (t.fat ? pct((t.fat - t.pago) / t.fat) + " do faturado" : "") + "</small></div></div>";
     if (meio) h += meio(p, L);
     const lojas = [...new Set(L.map((x) => x.loja))].sort((a, b) => L.filter((x) => x.loja === b).reduce((s, x) => s + x.valor_total, 0) - L.filter((x) => x.loja === a).reduce((s, x) => s + x.valor_total, 0));
     for (const lj of lojas) {

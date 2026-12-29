@@ -4,6 +4,7 @@ import { MES, MES_L, ymd, normalizar, haQuanto, eGestor } from "./dados.js";
 import { carregarXlsx } from "./xlsx.js";
 import { criarResultados, DESTINOS } from "./resultados.js";
 import { criarFerramentas } from "./ferramentas.js";
+import { textoAtualizado } from "./origem.js";
 
 const n = (s) => normalizar(s).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : typeof v === "string" && /^-?\d+([.,]\d+)?$/.test(v.trim()) ? +v.replace(",", ".") : 0);
@@ -267,14 +268,18 @@ export function criarFinanceiro(ctx) {
   }
   const anos = () => [...new Set(mesesCom().map((m) => m.slice(0, 4)))].sort();
   const rotulo = (k) => { const l = F.linhas.find((x) => x.chave === k); return l ? rotuloRubrica(k, l.rubrica) : k; };
-  const RES = criarResultados(ctx, F, { custo, copias, mesesCom, nomeMes, rotulo });
-  const FER = criarFerramentas(ctx, F, { custo, copias, mesesCom }, RES);
+  // v1.71: «De onde vem?» — última importação das folhas e o botão «i»
+  const O = ctx.origem;
+  const atualFolhas = () => { const u = F.meses.filter((m) => m.importado_em).sort((a, b) => String(b.importado_em).localeCompare(String(a.importado_em)))[0]; return u ? textoAtualizado(u.importado_em, u.ficheiro, ctx.nomeDe?.(u.importado_por)) : ""; };
+  const oi = (k, fn) => (O ? O.i(k, fn) : "");
+  const RES = criarResultados({ ...ctx, oi, atualFolhas }, F, { custo, copias, mesesCom, nomeMes, rotulo });
+  const FER = criarFerramentas({ ...ctx, oi, atualFolhas }, F, { custo, copias, mesesCom }, RES);
 
   /* ============================== Vistas ============================== */
   function vista(param) {
     if (F.estado === "por-carregar") carregar();
     if (param !== F.ultimoParam) { F.ultimoParam = param; if (["resumo", "resultados", "previsao", "barbeiros", "simulador", "caixa", "barbearias", "despesas", "importar"].includes(param)) F.tab = param; }
-    let h = '<div class="cab"><div><div class="eyebrow neutro">Ondina &amp; Maia, Lda. · só a direção vê esta página</div><h1>Financeiro</h1><p class="sub-cab">Faturação das barbearias e custos de cada mês, a partir das folhas mensais.</p></div>' +
+    let h = '<div class="cab"><div><div class="eyebrow neutro">Ondina &amp; Maia, Lda. · só a direção vê esta página</div><h1>Financeiro</h1><p class="sub-cab">Faturação das barbearias e custos de cada mês, a partir das folhas mensais. Toca no ⓘ de um número para ver de onde vem; as palavras estão explicadas no <a href="#glossario">glossário</a>.</p></div>' +
       (F.estado === "pronto" ? '<div class="acts"><button class="btn pri" data-acao="fin-tab" data-tab="importar">' + I.plus + "Importar folhas</button></div>" : "") + "</div>";
     const tabs = [["resumo", "Resumo"], ["resultados", "Resultados"], ["previsao", "Previsão"], ["barbeiros", "Barbeiros"], ["simulador", "Simulador"], ["caixa", "Caixa"], ["barbearias", "Barbearias"], ["despesas", "Despesas"], ["importar", "Importar"]];
     h += '<div class="tabs" role="tablist">' + tabs.map(([k, r]) => '<button class="tab" role="tab" data-acao="fin-tab" data-tab="' + k + '" aria-selected="' + (F.tab === k) + '">' + r + "</button>").join("") + "</div>";
@@ -312,9 +317,19 @@ export function criarFinanceiro(ctx) {
     const validos = cob.filter((c) => c.m).map((c) => ({ ...c, r: resumoMes(c.mes) }));
     const comFat = validos.filter((c) => c.r.temFat), comCustos = validos.filter((c) => c.r.temCustos && !cp[c.mes]);
     const media = (l, f) => (l.length ? l.reduce((s, c) => s + f(c.r), 0) / l.length : null);
-    const kp = [["Faturação das barbearias", media(comFat, (r) => r.faturacao), comFat.length, "média por mês"], ["Pagamentos aos barbeiros", media(comFat.filter((c) => c.r.vencimentos), (r) => r.vencimentos), comFat.filter((c) => c.r.vencimentos).length, "média por mês"],
-      ["Custos fixos das barbearias", media(comCustos, (r) => r.custosBarb), comCustos.length, "média por mês"], ["Despesas partilhadas", media(comCustos, (r) => r.partilhadas), comCustos.length, "média por mês"]];
-    h += '<div class="kpis-mapa">' + kp.map(([r, v, k, s]) => '<div class="kpi"><span>' + r + "</span><b>" + (v == null ? "—" : eur(v)) + "</b><small>" + (k ? s + " · " + k + (k === 1 ? " mês" : " meses") : "sem meses válidos") + "</small></div>").join("") + "</div>";
+    const comVenc = comFat.filter((c) => c.r.vencimentos);
+    const kp = [["Faturação das barbearias", media(comFat, (r) => r.faturacao), comFat.length, "média por mês", "fin-fat", comFat], ["Pagamentos aos barbeiros", media(comVenc, (r) => r.vencimentos), comVenc.length, "média por mês", "fin-venc", comVenc],
+      ["Custos fixos das barbearias", media(comCustos, (r) => r.custosBarb), comCustos.length, "média por mês", "fin-custos", comCustos], ["Despesas partilhadas", media(comCustos, (r) => r.partilhadas), comCustos.length, "média por mês", "fin-partilhadas", comCustos]];
+    // registos de cada número: linhas das folhas que entram na conta
+    const NAO = ["26 Academy", "Hairshop", "26 Tech"];
+    const ms = (l) => l.map((c) => c.mes);
+    const regFat = (lista, campo) => { const L = F.faturacao.filter((f) => ms(lista).includes(f.mes) && !NAO.includes(f.espaco) && f[campo]).sort((a, b) => a.mes.localeCompare(b.mes) || b[campo] - a[campo]);
+      return { colunas: [["Mês"], ["Barbearia"], ["Valor", 1]], linhas: L.map((f) => [nomeMes(f.mes).replace(/^./, (x) => x.toUpperCase()), f.espaco, eur(f[campo], 2)]), total: ["Total de " + lista.length + (lista.length === 1 ? " mês" : " meses"), "", eur(L.reduce((s2, f) => s2 + f[campo], 0), 2)], intro: "Linhas das folhas mensais. A média é o total a dividir pelo número de meses." }; };
+    const regLin = (lista, filtro) => { const L = F.linhas.filter((l) => ms(lista).includes(l.mes) && filtro(l)).sort((a, b) => a.mes.localeCompare(b.mes) || custo(b) - custo(a));
+      return { colunas: [["Mês"], ["Onde"], ["Rubrica"], ["Valor sem IVA", 1]], linhas: L.map((l) => [nomeMes(l.mes).replace(/^./, (x) => x.toUpperCase()), l.grupo || "—", rotuloRubrica(l.chave, l.rubrica), eur(custo(l), 2)]), total: ["Total de " + lista.length + (lista.length === 1 ? " mês" : " meses"), "", "", eur(L.reduce((s2, l) => s2 + custo(l), 0), 2)], intro: "Linhas das folhas mensais. A média é o total a dividir pelo número de meses." }; };
+    const regDe = { "fin-fat": (l) => regFat(l, "total"), "fin-venc": (l) => regFat(l, "vencimentos"), "fin-custos": (l) => regLin(l, (x) => x.area === "barbearias"), "fin-partilhadas": (l) => regLin(l, (x) => x.area === "partilhadas") };
+    h += '<div class="kpis-mapa">' + kp.map(([r, v, k, s, ok, lista]) => '<div class="kpi"><span>' + r + oi(ok, () => ({ valor: v == null ? "—" : eur(v), periodo: F.ano + " · média de " + k + (k === 1 ? " mês" : " meses") + (k ? " (" + lista.map((c) => MES[+c.mes.slice(5) - 1]).join(", ") + ")" : ""), atualizado: atualFolhas(),
+      conta: k ? "Total " + eur(lista.reduce((s2, c) => s2 + ({ "fin-fat": c.r.faturacao, "fin-venc": c.r.vencimentos, "fin-custos": c.r.custosBarb, "fin-partilhadas": c.r.partilhadas })[ok], 0)) + " ÷ " + k + " = " + eur(v) : "", reg: regDe[ok](lista) })) + "</span><b>" + (v == null ? "—" : eur(v)) + "</b><small>" + (k ? s + " · " + k + (k === 1 ? " mês" : " meses") : "sem meses válidos") + "</small></div>").join("") + "</div>";
     h += grafico(cob.map((c) => ({ ...c, r: c.m ? resumoMes(c.mes) : null })), cp);
     // avisos
     const av = [];

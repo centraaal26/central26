@@ -48,6 +48,7 @@ import { identificar } from "./erros.js";
 import { aoEvento, estadoRede, aparelhoPartilhado, definirPartilhado } from "./offline.js";
 import { criarFiabilidade, TIPO_TABELA } from "./fiabilidade.js";
 import { ligarWhatsapp, secaoWa, definirModoWa } from "./whatsapp.js";
+import { criarOrigem } from "./origem.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 const api = DEMO ? (await import("./demo.js")).criarDemo() : (await import("./api.js")).criarApi();
@@ -457,6 +458,7 @@ function lerRota(desenhar = true) {
     else if (r === "dia") { rota = "dia"; param = null; }
     else if (r === "regras") { rota = "regras"; param = null; }
     else if (r === "eventos") { rota = "eventos"; param = null; }
+    else if (r === "glossario") { rota = "glossario"; param = null; }
     else if (r === "chamada" && p) { rota = "chamada"; param = p; }
     else if (r === "copia") { rota = "definicoes"; setTimeout(() => $("#sec-copia")?.scrollIntoView({ block: "start", behavior: "smooth" }), 120); }
     else if (r === "stock" && p) { rota = "stock"; param = p; }
@@ -759,6 +761,7 @@ function vistaApp() {
   else if (S.rota === "atividade") corpo = vistaAtividade();
   else if (S.rota === "notificacoes") corpo = vistaNotificacoes();
   else if (S.rota === "definicoes") corpo = vistaDefinicoes();
+  else if (S.rota === "glossario") corpo = ORG.vistaGlossario();
   else if (S.rota === "reciclagem") corpo = FIA.vistaReciclagem();
   else if ((S.rota === "comercial" || S.rota === "cliente") && podeCrm(S.eu)) corpo = CRM.vista();
   else if ((S.rota === "meusclientes" || S.rota === "cliente") && MC.usa()) corpo = MC.vista();
@@ -1317,7 +1320,7 @@ function vistaDefinicoes() {
   let h = '<div class="cab"><div><div class="eyebrow neutro">' + esc(S.eu.email) + "</div><h1>Mais</h1></div></div>";
   h += '<nav class="atalhos" aria-label="Secções">' + (eRestrito(S.eu) ? [["#notificacoes", I.sino, "Notificações"], ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : []), ...(EVT.visivel() ? [["#eventos", I.bilhete, "Eventos"]] : [])] : [["#agenda", I.cal, "Agenda"], ["#notificacoes", I.sino, "Notificações"], ["#atividade", I.grafico, "Quem fez o quê"], ["#equipa", I.equipa, "Equipa"], ...(podeCrm(S.eu) ? [["#comercial", I.loja, "Comercial"], ["#prospecao", I.alvo, "Prospeção"]] : []),
     ...(podeEncomendas(S.eu) ? [["#logistica", I.camiao, "Logística"]] : []), ...(podeOperacional(S.eu) ? [["#operacional", I.caixa, "Fornecedores"]] : []), ...(MC.visivel() ? [["#meusclientes", I.pessoa, "Os meus clientes"]] : []), ...(podeMarketing(S.eu) ? [["#marketing", I.megafone, "Marketing"]] : []), ...(podeStocks(S.eu) ? [["#stocks", I.stock, "Stocks TwentySix"]] : []), ...(EVT.visivel() ? [["#eventos", I.bilhete, "Eventos"]] : []), ...(podePrazos(S.eu) ? [["#prazos", I.carro, "Seguros e viaturas"]] : []), ...(podeAcademy(S.eu) ? [["#academy", I.capelo, "26 Academy"]] : []), ...(eGestor(S.eu) ? [["#relatorio", I.grafico, "Relatório mensal"], ["#avaliacao", I.euro, "Avaliação das empresas"], ["#arquivo", I.lista, "Arquivo da contabilidade"]] : []), ["#assistente", I.ia, "Assistente"],
-    ...(AUD.visivel() ? [["#auditoria", I.escudo, "Auditoria dos sites"]] : []), ...(podeFinanceiro(S.eu) ? [["#financeiro", I.euro, "Financeiro"]] : []), ["#reciclagem", I.lixo, "Reciclagem"], ...(PROP.visivel() ? [["#propostas", I.ia, "Propostas de tarefas"]] : []), ...(BAR.visivelNumeros() ? [["#numeros", I.grafico, "Os meus números"]] : [])])
+    ...(AUD.visivel() ? [["#auditoria", I.escudo, "Auditoria dos sites"]] : []), ...(podeFinanceiro(S.eu) ? [["#financeiro", I.euro, "Financeiro"]] : []), ["#glossario", I.nota, "Glossário"], ["#reciclagem", I.lixo, "Reciclagem"], ...(PROP.visivel() ? [["#propostas", I.ia, "Propostas de tarefas"]] : []), ...(BAR.visivelNumeros() ? [["#numeros", I.grafico, "Os meus números"]] : [])])
     .map(([href, ic, r]) => '<a href="' + href + '">' + ic + "<span>" + r + "</span>" + I.seta + "</a>").join("") + "</nav>";
   if (!S.prefs && api.preferencias) { S.prefs = { aCarregar: true }; api.preferencias.ler(S.eu.id).then((x) => { S.prefs = x; render(); }).catch(() => { S.prefs = { falta: true }; render(); }); }
   const corAtual = S.eu.cor || "";
@@ -1461,6 +1464,7 @@ function painelHTML() {
   if (a.tipo === "dst-novo") return DST.painel(a);
   if (a.tipo === "formando" || a.tipo === "formacao") return ACA.painel(a);
   if (a.tipo === "proposta") return PRS.painel(a);
+  if (a.tipo === "origem") return moldura("twentysix", "De onde vem este número?", ORG.painel(a));
   return "";
 }
 const moldura = (marca, label, conteudo, pe) =>
@@ -1644,6 +1648,7 @@ document.addEventListener("click", async (e) => {
     case "alternar": if (!el.disabled) alternar(id); break;
     case "abrir": if (!el.classList.contains("arrastar")) abrirTarefa(id); break;
     case "fechar": fechar(); break;
+    case "origem": case "org-todas": ORG.clique(acao, el); break;
     case "tab": if (chaveTab) { S.tab[chaveTab] = el.dataset.tab; S.q = ""; guardarPrefs(); render(); } break;
     case "vista": S.vista = el.dataset.vista; if (S.vista !== "lista") S.selecao = null; guardarPrefs(); render(); break;
     case "menu": if ($("#menu-root .menu")?.dataset.id === id) fecharMenu(); else abrirMenu(el, id); break;
@@ -1979,7 +1984,8 @@ async function ativarPush() {
 }
 
 const LOTE = criarEquipaLote({ S, api, esc, I, toast, renderPainel, recarregar });
-const ESTAT = criarEstatBar({ S, api, esc, I, toast, falha, render, nomeDe });
+const ORG = criarOrigem({ S, esc, I, renderPainel });
+const ESTAT = criarEstatBar({ S, api, esc, I, toast, falha, render, nomeDe, origem: ORG });
 const BAR = criarBarbeiros({ S, api, esc, I, toast, falha, render, ativos });
 const SEM = criarSemaforo({ S, api, esc, render });
 const CR = criarCredito({ S, esc, toast, render, agendarRender });
@@ -1994,12 +2000,12 @@ const PF = criarProformas({ S, api, esc, I, toast, falha, render, renderPainel, 
 const MCK = criarMackay({ S, api, esc, I, toast, falha, render, renderPainel, abrir, recarregarCrm: () => CRM.carregar(), rapido: (o) => CRM.rapido(o) });
 const LOJW = criarLojaOnline({ S, api, esc, I, toast, falha, render });
 const MC = criarMeusClientes({ S, api, esc, I, toast, falha, agendarRender, renderPainel, abrir, nomeDe, podeCrm });
-const CRM = criarCrm({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, nomeDe, ativos, av, criarTarefa, $, abordar: MCK, prospecao: () => PRS, chamadas: CH, loja: LOJW, credito: CR, vistaProformas: () => PF.vista(), extraCliente: (c) => PF.blocoCliente(c) + (podeAcademy(S.eu) ? ACA.blocoCliente(c) : "") });
+const CRM = criarCrm({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, nomeDe, ativos, av, criarTarefa, $, abordar: MCK, prospecao: () => PRS, chamadas: CH, loja: LOJW, credito: CR, origem: ORG, vistaProformas: () => PF.vista(), extraCliente: (c) => PF.blocoCliente(c) + (podeAcademy(S.eu) ? ACA.blocoCliente(c) : "") });
 const CHAT = criarChat({ S, api, esc, I, toast, falha, render, agendarRender, nomeDe, ativos, av, $, novaTarefa: (d) => abrir({ tipo: "nova", marca: "grupo", freq: "unica", ...d }) });
 const AGENDA = criarAgenda({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, abrirTarefa, $ });
 const LOG = criarLogistica({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, crm: () => CRM, pf: () => PF, podeCrm, stk: () => (podeStocks(S.eu) ? STK : null), $ });
 const AUD = criarAuditoria({ S, api, esc, I, toast, falha, render, agendarRender, renderPainel, abrir, fechar, nomeDe, ativos, av, $ });
-const FIN = criarFinanceiro({ S, api, esc, I, toast, falha, render, agendarRender, $ });
+const FIN = criarFinanceiro({ S, api, esc, I, toast, falha, render, agendarRender, $, origem: ORG, nomeDe });
 const IA = criarAssistente({ S, api, esc, I, toast, falha, render, nomeDe, ativos, av, $ });
 const PROP = criarPropostas({ S, api, esc, I, toast, falha, render, nomeDe, ativos });
 const PQ = criarPesquisa({

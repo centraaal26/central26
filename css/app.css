@@ -2922,3 +2922,30 @@ body.protegida img{-webkit-user-drag:none}
 .sim-tab input.res-aj-in::placeholder{color:var(--faint,var(--muted))}
 .sim-tab td:first-child{min-width:11em}
 .sim-tab td.n{white-space:nowrap}
+
+/* v1.71 · «De onde vem?» e glossário (js/origem.js) */
+.orig{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin:-4px 0 -4px 3px;padding:0;border:0;border-radius:50%;background:none;color:var(--faint);cursor:pointer;vertical-align:middle;position:relative}
+.orig::after{content:"";position:absolute;inset:-6px}
+.orig:hover,.orig:focus-visible{color:var(--b);background:var(--sunken)}
+.orig:focus-visible{outline:2px solid var(--b);outline-offset:1px}
+.org-cab{display:flex;flex-direction:column;gap:4px;padding:4px 0 14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.org-cab h2{margin:0;font-size:20px;line-height:1.2;text-wrap:balance}
+.org-valor{font-family:var(--f-mono);font-size:26px;font-weight:600;color:var(--ink)}
+.org-atual{margin:6px 0 0;padding:6px 10px;border-radius:8px;background:var(--sunken);font-size:13px;color:var(--muted)}
+.org-conta{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--b);background:var(--sunken);border-radius:0 8px 8px 0;font-size:13px;overflow-wrap:anywhere}
+.org-reg{max-height:min(55vh,520px);overflow:auto;margin:6px 0 8px;border:1px solid var(--line);border-radius:8px}
+.org-reg table{margin:0;font-size:13px}
+.org-reg thead th{position:sticky;top:0;background:var(--surface);z-index:1}
+.org-reg tfoot td{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line)}
+.org-reg td.n,.org-reg th.n{white-space:nowrap}
+.org-termos{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.org-termos details{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface)}
+.org-termos summary{cursor:pointer;font-weight:600;font-size:14px}
+.org-termos p{margin:6px 0 2px;color:var(--muted);font-size:13.5px;line-height:1.5}
+.org-gloss{display:grid;grid-template-columns:minmax(9em,13em) 1fr;gap:10px 18px;margin:0}
+.org-gloss dt{font-weight:600}
+.org-gloss dd{margin:0;color:var(--muted);line-height:1.55;max-width:65ch}
+@media (max-width:640px){.org-gloss{grid-template-columns:1fr;gap:2px}.org-gloss dd{margin-bottom:10px}}
+.org-i-txt{display:inline-flex;vertical-align:-2px;color:var(--b)}
+.org-reg .crm-tabela.fin-tab{min-width:0}
+.org-reg td{vertical-align:top}

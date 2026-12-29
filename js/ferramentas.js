@@ -15,6 +15,7 @@ const PRECOS_PADRAO = { cabelo: 16, barba: 16, combo: 24, desconto: 0.5 };
 export function criarFerramentas(ctx, F, u, R) {
   const { esc, toast, falha, render, api } = ctx;
   const { custo, copias, mesesCom } = u;
+  const oi = ctx.oi || (() => ""), atualFolhas = ctx.atualFolhas || (() => "");
   const kpi = (r, v, s = "", cls = "") => '<div class="kpi"><span>' + esc(r) + '</span><b class="' + cls + '">' + v + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</div>";
   const faltaScript23 = () => '<div class="vazio"><h3>Falta instalar esta parte na base de dados</h3><p>No Supabase, abre o SQL Editor, cola o ficheiro <b>supabase/23-caixa-simulador-previsao.sql</b> do GitHub e carrega em Run. Depois volta a importar as folhas mensais.</p></div>';
   const guardarConfig = (campos, msg) => {
@@ -92,11 +93,14 @@ export function criarFerramentas(ctx, F, u, R) {
       '<div class="res-pesos sim-campos"><label>Serviços perdidos<span><input id="sim-perda" inputmode="decimal" value="' + esc(dec(sim.perda || 0)) + '">%</span><small class="muted">clientes que deixam de vir</small></label>' +
       '<label>Comissões de todos<span><input id="sim-ajuste" inputmode="decimal" value="' + esc(dec(sim.ajusteCom || 0)) + '">pontos</span><small class="muted">ex.: 5 = de 45% para 50%</small></label></div></section>';
     const delta = (a, s, inv = false) => { const d = s - a, cls = Math.abs(d) < 0.5 ? "" : (d > 0) !== inv ? "sim-mais" : "sim-menos"; return '<small class="' + cls + '">' + (Math.abs(d) < 0.5 ? "sem mudança" : sinal(d) + " por mês") + "</small>"; };
+    // v1.71: «De onde vem?» com o detalhe por barbeiro (hoje e simulado)
+    const oS = (k, vS, vA, campo) => oi(k, () => ({ valor: eur(vS), periodo: "Por mês · base: " + nomeBase, atualizado: atualFolhas(), conta: "Hoje " + eur(vA) + " → simulado " + eur(vS),
+      reg: { colunas: [["Barbeiro"], ["Loja"], ["Hoje", 1], ["Simulado", 1]], linhas: linhas.slice().sort((a, b) => b.a.valor - a.a.valor).map((x) => [x.b.barbeiro, x.b.loja, eur(x.a[campo]), eur(x.s[campo])]), total: ["Total", "", eur(vA), eur(vS)], intro: "Valores por mês de cada barbeiro, com os preços de hoje e com os que escreveste." } }));
     h += '<div class="kpis-mapa sim-kpis">' +
-      '<div class="kpi"><span>Faturação das barbearias</span><b>' + eur(Sx.valor) + "</b>" + delta(A.valor, Sx.valor) + "</div>" +
-      '<div class="kpi"><span>Pago aos barbeiros</span><b>' + eur(Sx.pago) + "</b>" + delta(A.pago, Sx.pago, true) + "</div>" +
-      '<div class="kpi"><span>Fica para a empresa</span><b>' + eur(Sx.emp) + "</b>" + delta(A.emp, Sx.emp) + "</div>" +
-      '<div class="kpi"><span>Num ano</span><b class="' + (Sx.emp - A.emp < -0.5 ? "neg" : "") + '">' + sinal((Sx.emp - A.emp) * 12) + "</b><small>para a empresa</small></div></div>";
+      '<div class="kpi"><span>Faturação das barbearias' + oS("sim-fat", Sx.valor, A.valor, "valor") + '</span><b>' + eur(Sx.valor) + "</b>" + delta(A.valor, Sx.valor) + "</div>" +
+      '<div class="kpi"><span>Pago aos barbeiros' + oS("sim-pago", Sx.pago, A.pago, "pago") + '</span><b>' + eur(Sx.pago) + "</b>" + delta(A.pago, Sx.pago, true) + "</div>" +
+      '<div class="kpi"><span>Fica para a empresa' + oS("sim-emp", Sx.emp, A.emp, "emp") + '</span><b>' + eur(Sx.emp) + "</b>" + delta(A.emp, Sx.emp) + "</div>" +
+      '<div class="kpi"><span>Num ano' + oi("sim-ano", () => ({ valor: sinal((Sx.emp - A.emp) * 12), periodo: "Base: " + nomeBase, conta: "(" + eur(Sx.emp) + " − " + eur(A.emp) + ") × 12" })) + '</span><b class="' + (Sx.emp - A.emp < -0.5 ? "neg" : "") + '">' + sinal((Sx.emp - A.emp) * 12) + "</b><small>para a empresa</small></div></div>";
     // ponto de equilíbrio
     let eq = "";
     if (emp0 > A.emp + 0.5 && vMenosC > 0) { const q = 1 - (A.emp + E) / vMenosC; eq = "Com estes preços e comissões, podem perder-se até <b>" + pct(q) + " dos serviços</b> (cerca de " + Math.round(A.serv * q) + " por mês) e a empresa continua a ganhar o mesmo que hoje."; }

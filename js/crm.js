@@ -509,10 +509,26 @@ export function criarCrm(ctx) {
     const opcoesPeriodo = [["", "Todo o período"], ["3m", "Últimos 3 meses"],
       ...meses.map((m) => [m, MES_L[+m.slice(5) - 1].replace(/^./, (x) => x.toUpperCase()) + " " + m.slice(0, 4)])];
     let h = '<div class="barra"><div class="periodo"><b>Vendas da faturação (sem IVA)</b><span>Fonte: SAF-T do Multixop' + (C.vendas.length ? ", " + esc(rotData(C.vendas[0].data)) + " a " + esc(rotData(calc().ref)) : "") + '. As notas de crédito já estão descontadas.</span></div><div class="ferr">' + sel("crm-periodo", "Período", p, opcoesPeriodo) + "</div></div>";
+    // v1.71: registos por trás de cada número
+    const nm = nomesCod(), colDoc = [["Data"], ["Documento"], ["Cliente"], ["Valor sem IVA", 1]];
+    const linhaDoc = (d) => [rotData(d.data), d.doc, nm[d.cli] || d.cli, eur2(d.val)];
+    const base = (valor, reg, conta) => () => ({ valor, periodo: perTxt(), atualizado: atualSaft(), reg: reg(), conta });
+    const regVendas = () => ({ colunas: colDoc, linhas: porDoc(vendas).map(linhaDoc), total: ["Total", "", "", eur2(total)], intro: "Uma linha por fatura ou nota de crédito (as notas de crédito aparecem a negativo)." });
+    const regFaturas = () => { const l = porDoc(ft); return { colunas: colDoc, linhas: l.map(linhaDoc), total: ["Total", num(l.length) + " faturas", "", eur2(l.reduce((s2, d) => s2 + d.val, 0))] }; };
+    const regCompr = () => { const m = new Map(); for (const v of ft) { const x = m.get(v.cliente_codigo) || { docs: new Set(), val: 0 }; x.docs.add(v.documento); x.val += +v.valor; m.set(v.cliente_codigo, x); }
+      return { colunas: [["Cliente"], ["Faturas", 1], ["Valor sem IVA", 1]], linhas: [...m.entries()].sort((a, b) => b[1].val - a[1].val).map(([c, x]) => [nm[c] || c, num(x.docs.size), eur2(x.val)]), total: [num(m.size) + " clientes", "", ""] }; };
+    const regDevol = () => { const l = porDoc(nc); return { colunas: colDoc, linhas: l.map(linhaDoc), total: ["Total", "", "", eur2(devol)] }; };
+    const regOfertas = () => ({ colunas: [["Data"], ["Documento"], ["Cliente"], ["Produto"], ["Unid.", 1], ["Valor aprox.", 1]],
+      linhas: ofertas.slice().sort((a, b) => b.data.localeCompare(a.data)).map((v) => [rotData(v.data), v.documento, nm[v.cliente_codigo] || v.cliente_codigo, C.produtos[v.produto_codigo]?.descricao || v.descricao, num(+v.qtd), precoMed[v.produto_codigo]?.q ? eur2((precoMed[v.produto_codigo].val / precoMed[v.produto_codigo].q) * v.qtd) : "—"]),
+      total: ["Total", "", "", "", num(ofertas.reduce((s2, v) => s2 + +v.qtd, 0)), eur2(valorOfertas)] });
+    const medio = docs.size ? (total - devol) / docs.size : 0;
     h += '<div class="dados">' +
-      dado("Vendas", eur(total)) + dado("Faturas", num(docs.size)) + dado("Clientes que compraram", num(compradores.size)) +
-      dado("Valor médio por fatura", eur(docs.size ? (total - devol) / docs.size : 0)) +
-      dado("Devoluções (notas de crédito)", eur(-devol), devol < 0 ? "at" : "") + dado("Ofertas", num(ofertas.reduce((s, v) => s + +v.qtd, 0)) + " un.", "", "≈ " + eur(valorOfertas) + " em produto") + "</div>";
+      dado("Vendas", eur(total), "", "", oi("crm-vendas", base(eur(total), regVendas, "Faturas " + eur(total - devol) + " − notas de crédito " + eur(-devol) + " = " + eur(total)))) +
+      dado("Faturas", num(docs.size), "", "", oi("crm-faturas", base(num(docs.size), regFaturas))) +
+      dado("Clientes que compraram", num(compradores.size), "", "", oi("crm-compradores", base(num(compradores.size), regCompr))) +
+      dado("Valor médio por fatura", eur(medio), "", "", oi("crm-medio", base(eur(medio), regFaturas, eur(total - devol) + " ÷ " + num(docs.size) + " faturas = " + eur(medio)))) +
+      dado("Devoluções (notas de crédito)", eur(-devol), devol < 0 ? "at" : "", "", oi("crm-devol", base(eur(-devol), regDevol))) +
+      dado("Ofertas", num(ofertas.reduce((s, v) => s + +v.qtd, 0)) + " un.", "", "≈ " + eur(valorOfertas) + " em produto", oi("crm-ofertas", base(num(ofertas.reduce((s2, v) => s2 + +v.qtd, 0)) + " un.", regOfertas))) + "</div>";
 
     h += secaoIndicadores();
 
@@ -594,8 +610,16 @@ export function criarCrm(ctx) {
     const docs = cli.flatMap((r) => [...r.docs.values()].filter((d) => diasEntre(d.data, ref) <= 90).map((d) => d.valor)).filter((v) => v > 0);
     const nomeM = (m) => MES_L[+m.slice(5) - 1].slice(0, 3) + " " + m.slice(2, 4);
     let h = '<section class="cartao-sec crm-ind"><h3>Indicadores do plano de crescimento</h3><p>Contas feitas com as faturas importadas (até ' + esc(rotData(ref)) + "). A segunda encomenda é o ponto a acompanhar.</p>";
-    h += '<div class="dados">' + dado("Clientes que já compraram", num(cli.length)) + dado("Sem comprar há mais de 90 dias", num(parados), parados ? "at" : "", Math.round((parados / cli.length) * 100) + "% dos clientes") +
-      dado("Encomenda mediana", eur(docs.length ? mediana(docs) : 0), "", "últimos 90 dias") + "</div>";
+    const nm = nomesCod(), perI = "Até " + rotData(ref) + " · " + nomeMarcaAtual();
+    const colCli = [["Cliente"], ["Dias com compras", 1], ["Última compra"], ["Total sem IVA", 1]], linhaCli = ([c, r]) => [nm[c] || c, num(r.compras), rotData(r.ultima), eur2(r.total)];
+    const entradas = [...porCod.entries()].filter(([, r]) => r.compras > 0);
+    const docs90 = cli.flatMap((r) => [...r.docs.values()].filter((d) => diasEntre(d.data, ref) <= 90 && d.valor > 0)).sort((a, b) => b.valor - a.valor);
+    const medn = docs.length ? mediana(docs) : 0;
+    h += '<div class="dados">' + dado("Clientes que já compraram", num(cli.length), "", "", oi("crm-cli", () => ({ valor: num(cli.length), periodo: perI, atualizado: atualSaft(), reg: { colunas: colCli, linhas: entradas.sort((a, b) => b[1].total - a[1].total).map(linhaCli) } }))) +
+      dado("Sem comprar há mais de 90 dias", num(parados), parados ? "at" : "", Math.round((parados / cli.length) * 100) + "% dos clientes", oi("crm-parados", () => ({ valor: num(parados), periodo: perI, atualizado: atualSaft(),
+        reg: { colunas: [["Cliente"], ["Última compra"], ["Dias sem comprar", 1], ["Total sem IVA", 1]], linhas: entradas.filter(([, r]) => r.dias > 90).sort((a, b) => b[1].total - a[1].total).map(([c, r]) => [nm[c] || c, rotData(r.ultima), num(r.dias), eur2(r.total)]) } }))) +
+      dado("Encomenda mediana", eur(medn), "", "últimos 90 dias", oi("crm-mediana", () => ({ valor: eur(medn), periodo: "Últimos 90 dias até " + rotData(ref) + " · " + nomeMarcaAtual(), atualizado: atualSaft(),
+        conta: num(docs90.length) + " faturas; a do meio vale " + eur(medn), reg: { colunas: [["Data"], ["Documento"], ["Valor sem IVA", 1]], linhas: docs90.map((d) => [rotData(d.data), d.documento, eur2(d.valor)]), intro: "Ordenadas do maior para o menor valor." } }))) + "</div>";
     h += '<div class="crm-ind-t"><table class="crm-tabela"><thead><tr><th>Mês</th><th class="n">Compraram</th><th class="n">Novos</th><th class="n">Novos que repetiram em 60 dias</th></tr></thead><tbody>' +
       linhas.slice().reverse().map((l) => "<tr><td>" + esc(nomeM(l.m)) + '</td><td class="n">' + num(l.compraram) + '</td><td class="n">' + num(l.novos) + '</td><td class="n">' +
         (!l.novos ? "—" : l.fechado ? num(l.repetiram) + " · " + Math.round((l.repetiram / l.novos) * 100) + "%" : '<span class="muted">' + num(l.repetiram) + " até agora</span>") + "</td></tr>").join("") + "</tbody></table></div>" +
@@ -606,6 +630,25 @@ export function criarCrm(ctx) {
   /* ---------- v1.70: simulador de preços dos produtos (TwentySix e 26 Tech) ---------- */
   const lerPct = (x) => { const v = parseFloat(String(x).replace(/\s/g, "").replace("−", "-").replace(",", ".")); return Number.isFinite(v) ? v : null; };
   const simP = () => (C.simP ||= { meses: 12, preco: 0, perda: 0, custo: 0, novos: {} });
+  /* ---------- v1.71: «De onde vem?» ---------- */
+  const oi = (k, fn) => (ctx.origem ? ctx.origem.i(k, fn) : "");
+  const eur2 = (v) => eur(v, 2);
+  const nomesCod = () => Object.fromEntries(Object.values(C.clientes).filter((c) => c.codigo_multixop).map((c) => [c.codigo_multixop, c.nome]));
+  function atualSaft() {
+    const u = C.importacoes.slice().sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)))[0];
+    if (!u) return "";
+    const d = new Date(u.criado_em);
+    return "Última importação: " + d.toLocaleString("pt-PT", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) + (u.ficheiro ? " · " + u.ficheiro : "") + (nomeDe(u.autor_id) ? " · por " + nomeDe(u.autor_id) : "") +
+      ". Faturas até " + rotData(calc().ref) + ".";
+  }
+  const nomeMarcaAtual = () => ({ todas: "TwentySix, 26 Tech e Grooms", twentysix: "TwentySix", tech: "26 Tech", grooms: "Grooms" })[C.marca] || "";
+  const perTxt = () => { const p = C.periodo; return (!p ? "Todo o período importado" : p === "3m" ? "Últimos 3 meses" : MES_L[+p.slice(5) - 1].replace(/^./, (x) => x.toUpperCase()) + " " + p.slice(0, 4)) + " · " + nomeMarcaAtual(); };
+  // uma linha por documento (fatura ou nota de crédito)
+  function porDoc(vendas) {
+    const m = new Map();
+    for (const v of vendas) { const d = m.get(v.documento) || { doc: v.documento, data: v.data, cli: v.cliente_codigo, tipo: v.tipo, val: 0 }; d.val += +v.valor; m.set(v.documento, d); }
+    return [...m.values()].sort((a, b) => b.data.localeCompare(a.data) || a.doc.localeCompare(b.doc));
+  }
   function vistaPrecos() {
     const P = simP(), marca = C.marca === "grooms" ? "todas" : C.marca;
     const desde = new Date(); desde.setMonth(desde.getMonth() - P.meses); const dIni = ymd(desde);
@@ -642,11 +685,13 @@ export function criarCrm(ctx) {
       campo("preco", "Mudança de preço em todos", "ex.: 5 sobe 5 %, −5 baixa") + campo("perda", "Unidades perdidas", "clientes que compram menos (−: ganhas)") + campo("custo", "Mudança no custo", "ex.: o fornecedor sobe 3 %") + "</div>" +
       '<p class="muted" style="margin:0">Na tabela podes escrever o preço novo de um produto em particular; esse fica fixo e não segue a percentagem.</p></section>';
     const pM = (o) => (o.valCom ? Math.round((o.marg / o.valCom) * 100) : 0);
+    const oP = (k, valor, campo, conta) => oi(k, () => ({ valor, periodo: "Por mês · base: últimos " + P.meses + " meses · " + nomeMarca, atualizado: atualSaft(), conta,
+      reg: campo ? { colunas: [["Produto"], ["Hoje", 1], ["Simulado", 1]], linhas: linhas.map((l) => [l.x.desc, l.a[campo] == null ? "sem custo" : eur2(l.a[campo]), l.s[campo] == null ? "sem custo" : eur2(l.s[campo])]), total: ["Total", eur2(A[campo]), eur2(Sx[campo])], intro: "Valores por mês de cada produto." } : null }));
     h += '<div class="kpis-mapa sim-kpis">' +
-      '<div class="kpi"><span>Vendas por mês</span><b>' + eur(Sx.val) + "</b>" + delta(A.val, Sx.val) + "</div>" +
-      '<div class="kpi"><span>Margem por mês</span><b>' + eur(Sx.marg) + "</b>" + delta(A.marg, Sx.marg) + "</div>" +
-      '<div class="kpi"><span>Margem sobre as vendas</span><b>' + pM(Sx) + ' %</b><small class="muted">hoje ' + pM(A) + " %</small></div>" +
-      '<div class="kpi"><span>Num ano</span><b class="' + (Sx.marg - A.marg < -0.5 ? "neg" : "") + '">' + sinal((Sx.marg - A.marg) * 12) + "</b><small>de margem</small></div></div>";
+      '<div class="kpi"><span>Vendas por mês' + oP("sp-vendas", eur(Sx.val), "val", "Hoje " + eur(A.val) + " → simulado " + eur(Sx.val)) + '</span><b>' + eur(Sx.val) + "</b>" + delta(A.val, Sx.val) + "</div>" +
+      '<div class="kpi"><span>Margem por mês' + oP("sp-margem", eur(Sx.marg), "marg", "Hoje " + eur(A.marg) + " → simulado " + eur(Sx.marg)) + '</span><b>' + eur(Sx.marg) + "</b>" + delta(A.marg, Sx.marg) + "</div>" +
+      '<div class="kpi"><span>Margem sobre as vendas' + oP("sp-pct", pM(Sx) + " %", "marg", eur(Sx.marg) + " ÷ " + eur(Sx.valCom) + " (hoje " + pM(A) + " %)") + '</span><b>' + pM(Sx) + ' %</b><small class="muted">hoje ' + pM(A) + " %</small></div>" +
+      '<div class="kpi"><span>Num ano' + oP("sp-ano", sinal((Sx.marg - A.marg) * 12), null, "(" + eur(Sx.marg) + " − " + eur(A.marg) + ") × 12") + '</span><b class="' + (Sx.marg - A.marg < -0.5 ? "neg" : "") + '">' + sinal((Sx.marg - A.marg) * 12) + "</b><small>de margem</small></div></div>";
     // ponto de equilíbrio: quantas unidades se podem perder (ou é preciso ganhar) para a margem ficar igual
     if (mUni1 > 0 && Math.abs(mUni1 - A.marg) > 0.5 && A.marg > 0) {
       const q = 1 - A.marg / mUni1;
@@ -684,9 +729,15 @@ export function criarCrm(ctx) {
     const margem = vendasCom - custoTot, pctM = vendasCom ? Math.round((margem / vendasCom) * 100) : 0;
     let h = '<section class="cartao-sec crm-margens"><h3>Margens</h3><p>Vendas menos o custo de cada produto (sem IVA). ' +
       (g ? "Escreve o custo por unidade na tabela: guarda sozinho e só a direção o pode mudar." : "O custo de cada produto é preenchido pela direção.") + "</p>";
-    h += '<div class="dados">' + dado("Margem bruta", vendasCom ? eur(margem) : "—", "", vendasCom ? pctM + "% sobre as vendas com custo conhecido" : "falta o custo dos produtos") +
-      dado("Vendas com custo conhecido", total ? Math.round((vendasCom / total) * 100) + "%" : "—", "", eur(vendasCom) + " de " + eur(total)) +
-      dado("Produtos sem custo", num(semCusto.length), semCusto.length ? "at" : "", semCusto.length ? "com vendas neste período" : "todos preenchidos") + "</div>";
+    const colP = [["Produto"], ["Unid.", 1], ["Vendas", 1], ["Custo/un.", 1], ["Margem", 1]];
+    const linhaP = (x) => { const c = C.custos[x.cod]; return [x.desc, num(Math.round(x.q)), eur2(x.val), c == null ? "sem custo" : eur2(c), c == null ? "—" : eur2(x.val - x.q * c)]; };
+    const dM = (valor, reg, conta) => () => ({ valor, periodo: perTxt(), atualizado: atualSaft(), reg, conta });
+    h += '<div class="dados">' + dado("Margem bruta", vendasCom ? eur(margem) : "—", "", vendasCom ? pctM + "% sobre as vendas com custo conhecido" : "falta o custo dos produtos",
+        oi("crm-margem", dM(vendasCom ? eur(margem) : "—", { colunas: colP, linhas: prods.filter((x) => C.custos[x.cod] != null).map(linhaP), total: ["Total", "", eur2(vendasCom), "", eur2(margem)] }, eur(vendasCom) + " − " + eur(custoTot) + " de custo = " + eur(margem)))) +
+      dado("Vendas com custo conhecido", total ? Math.round((vendasCom / total) * 100) + "%" : "—", "", eur(vendasCom) + " de " + eur(total),
+        oi("crm-comcusto", dM(total ? Math.round((vendasCom / total) * 100) + " %" : "—", { colunas: colP, linhas: prods.map(linhaP) }, eur(vendasCom) + " ÷ " + eur(total)))) +
+      dado("Produtos sem custo", num(semCusto.length), semCusto.length ? "at" : "", semCusto.length ? "com vendas neste período" : "todos preenchidos",
+        oi("crm-semcusto", dM(num(semCusto.length), { colunas: [["Produto"], ["Unid.", 1], ["Vendas", 1]], linhas: semCusto.map((x) => [x.desc, num(Math.round(x.q)), eur2(x.val)]) }))) + "</div>";
     const ver = C.verMargens ? prods : prods.slice(0, 15);
     h += '<div class="tabela-scroll"><table class="ranking crm-margem-tab"><thead><tr><th>Produto</th><th class="n">Unidades</th><th class="n">Vendas</th><th class="n">Preço médio</th><th class="n">Custo por unidade</th><th class="n">Margem por unidade</th><th class="n">Margem</th></tr></thead><tbody>' +
       ver.map((x) => {
@@ -704,7 +755,7 @@ export function criarCrm(ctx) {
     }
     return h + "</section>";
   }
-  const dado = (rot, val, cls = "", nota = "") => '<div class="dado"><span>' + esc(rot) + '</span><b class="' + cls + '">' + val + "</b>" + (nota ? "<small>" + esc(nota) + "</small>" : "") + "</div>";
+  const dado = (rot, val, cls = "", nota = "", ob = "") => '<div class="dado"><span>' + esc(rot) + ob + '</span><b class="' + cls + '">' + val + "</b>" + (nota ? "<small>" + esc(nota) + "</small>" : "") + "</div>";
 
   function barrasMes(pares) {
     if (!pares.length) return '<p class="muted">Sem vendas no período.</p>';

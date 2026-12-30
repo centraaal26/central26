@@ -540,6 +540,17 @@ Pedido do Marcos: ver de onde vem cada gasto, não só o total.
 - Os ⓘ de Rendimentos e Gastos passam a mostrar os movimentos agrupados (por área e por tipo de gasto). Os Gastos mostram também, à parte, o que não entra (IVA, IRC).
 - `js/origem.js`: os registos podem vir em grupos (`reg.grupos`, abrem e fecham) e no formato de movimento (`reg.formato = "mov"`); `origem.i(k, fn, p)` e `origem.valor(...)` passam um parâmetro ao painel.
 
+### 3z-zk. App da barbearia: envio das mensagens aos clientes (v1.75)
+
+As mensagens que o back office põe na fila (`app_mensagens`) passam a sair: lembrete na véspera, desmarcações, mudanças de hora, vagas da lista de espera e parabéns.
+
+1. Corre `supabase/74-app-mensagens-envio.sql` (precisa do 73). Teste: `supabase/testes/74.test.sql`. Cria `app_mensagens_reservar` (só a chave de serviço) e `app_relogio`, agendado com pg_cron a cada 10 minutos: chama `app_tique()` (lembretes e parabéns na hora configurada) e, se houver mensagens por enviar, chama a função.
+2. Publica `supabase/functions/app-mensagens` com «Verify JWT» **desligado** (verifica ela própria: `segredo_webhook` da base de dados, ou sessão de CEO/administração para `estado` e `teste`).
+3. Segredos da função: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` e `TWILIO_FROM` (remetente) ou `TWILIO_MESSAGING_SERVICE_SID`. **`SMS_MODO=real` liga o envio a sério**; sem ele nada sai (as mensagens ficam «enviadas» com ref `teste`). `SMS_MAX_DIA` (por omissão 400) limita os SMS por dia.
+- Regras (`regras.ts`, testes em `regras.test.ts` com `deno test`): SMS só das 9:00 às 21:00 de Lisboa (o resto fica para as 9:00); sem acentos e no máximo 160 caracteres (1 segmento); só telemóveis; quem não tem a app recebe por SMS só o que é serviço (novidades e respostas não vão por SMS); 3 tentativas.
+- Push na app: entra quando a app existir (registo dos telemóveis em `app_dispositivos`).
+- Na Central, Avisos → «Mensagens aos clientes» mostra o que está por enviar, o que saiu e o que falhou.
+
 ### 3z-zj. App da barbearia: back office (v1.74)
 
 Área nova «App da barbearia» (`#appbar`), só para a equipa da empresa (CEO e administração, `e_gestor()`). O responsável de loja não a vê: continua com funcionários e stock em Lojas. É a parte da Central que vai gerir a app dos clientes; até a app sair, serve para marcar por telefone.
@@ -663,6 +674,7 @@ js/resultados.js                            Financeiro: resultados por área, lo
 js/estatisticas-bar.js · js/booknetic.js    estatísticas das barbearias a partir da exportação do Booknetic (lida no navegador, só números)
 js/lojas.js                                 lojas: stock de consumíveis, pedidos da semana, trocos, manutenção e aluguer de cadeiras
 js/appbar.js · js/appbar-demo.js            app da barbearia: back office das marcações, clientes, avisos e conteúdo da app (e a versão de demonstração)
+supabase/functions/app-mensagens/          envio das mensagens da app aos clientes (SMS pela Twilio; push quando houver app)
 js/proformas.js                             Comercial: proformas, escalões de preço, tarefa para faturar e passagem à Logística
 js/ferramentas.js                           Financeiro: caixa, simulador de preços e comissões, previsão de tesouraria, desempenho e resumos dos barbeiros
 js/prospecao.js                             prospeção: propostas do agente, aprovação e envio, barbearias, rotas, balanços

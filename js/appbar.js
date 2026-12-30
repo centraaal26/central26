@@ -217,7 +217,21 @@ export function criarAppBar(ctx) {
     h += '<h3 class="abo-h3">Enviados</h3>' + (d().avisos.length ? '<div class="tabela-scroll"><table class="crm-tabela"><thead><tr><th>Quando</th><th>Aviso</th><th>Para</th><th class="n">Chegou a</th></tr></thead><tbody>' +
       d().avisos.map((a) => { const [sg, lj] = a.segmento.split(":"); return "<tr><td>" + haQuanto(a.enviado_em) + "</td><td><b>" + esc(a.titulo) + "</b><small>" + esc(a.texto) + "</small></td><td>" + esc((SEGMENTOS.find(([k]) => k === sg) || [, sg])[1]) + (lj ? " · " + esc(lojaN(lj)) : "") + '</td><td class="n mono">' + a.alcance + "</td></tr>"; }).join("") + "</tbody></table></div>"
       : '<div class="vazio"><p>Ainda nenhum aviso enviado.</p></div>');
-    return h;
+    return h + vMensagens();
+  }
+  const TIPO_MSG = { confirmacao: "Confirmação", lembrete: "Lembrete", desmarcacao: "Desmarcação", mudanca: "Mudança de hora", vaga: "Vaga", parabens: "Parabéns", aviso: "Aviso", resposta: "Resposta", pronto: "Reserva pronta" };
+  const ESTADO_MSG = { por_enviar: ["Por enviar", ""], a_enviar: ["A enviar", ""], enviada: ["Enviada", "ok"], falhou: ["Falhou", "mau"], cancelada: ["Não enviada", "feito"] };
+  function vMensagens() {
+    const l = d().mensagens || [], hoje = ymd(new Date());
+    const sms = l.filter((m) => m.estado === "enviada" && m.canal_usado === "sms" && m.enviada_em && ymd(new Date(m.enviada_em)) === hoje).length;
+    const fila = l.filter((m) => m.estado === "por_enviar" || m.estado === "a_enviar").length, falhas = l.filter((m) => m.estado === "falhou").length;
+    let h = '<h3 class="abo-h3">Mensagens aos clientes</h3><p class="muted" style="margin:0">Lembretes, desmarcações, mudanças de hora e parabéns. Saem a cada 10 minutos, por SMS para quem não tem a app, só entre as 9:00 e as 21:00.</p>' +
+      '<div class="kpis-mapa">' + kpi("Por enviar", fila) + kpi("SMS hoje", sms) + kpi("Falharam", falhas, "nas últimas 100", falhas > 0) + "</div>";
+    if (!l.length) return h + '<div class="vazio"><p>Ainda nenhuma mensagem.</p></div>';
+    return h + '<div class="tabela-scroll"><table class="crm-tabela"><thead><tr><th>Quando</th><th>Cliente</th><th>Mensagem</th><th>Canal</th><th>Estado</th></tr></thead><tbody>' +
+      l.slice(0, 30).map((m) => { const e = ESTADO_MSG[m.estado] || [m.estado, ""];
+        return "<tr><td>" + haQuanto(m.enviada_em || m.criado_em) + "</td><td>" + esc(cliN(m.cliente_id)) + "</td><td><b>" + esc(TIPO_MSG[m.tipo] || m.tipo) + "</b><small>" + esc(m.texto) + "</small></td><td>" + ((m.canal_usado || m.canal) === "app" ? "App" : "SMS") +
+          "</td><td>" + chip(e[0], e[1]) + (m.erro && m.estado !== "enviada" ? "<small>" + esc(m.erro) + "</small>" : "") + "</td></tr>"; }).join("") + "</tbody></table></div>";
   }
   const textoParabens = (of, dias) => "«Parabéns, Rui! " + (/^sem oferta/i.test(of) ? "Um abraço de toda a equipa.»" : "Hoje tens " + of.toLowerCase() + ". Válido " + dias + " dias.»");
 

@@ -3154,5 +3154,5 @@ button.abo-mini:hover{background:var(--hover)}
 .abo-2 > *{margin:0!important}
 td.abo-acts{display:table-cell;text-align:right}
 td.abo-acts > * + *{margin-left:8px}
-.abo-v input[type=time].inp.mini{width:96px;display:inline-block;vertical-align:middle;margin:0 2px;font-family:var(--f-mono);color:var(--ink)}
+.abo-v input[type=time].inp.mini{width:116px;display:inline-block;vertical-align:middle;margin:0 2px;font-family:var(--f-mono);color:var(--ink)}
 .abo-v .crm-tabela td .inp:not(.mini){height:32px;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:var(--surface);color:var(--ink);width:100%;min-width:140px}

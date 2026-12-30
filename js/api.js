@@ -861,7 +861,7 @@ export function criarApi() {
     abo: {
       async carregar(desde, ate) {
         const t = (tab, f) => todas(() => { let q = sb.from(tab).select("*"); return f ? f(q) : q; });
-        const [barbeiros, servicos, precos, cortes, premios, ganhar, destaques, config, clientes, marcacoes, bloqueios, espera, pontos, avaliacoes, reservas, pedidos, avisos, registo, resumo] = await Promise.all([
+        const [barbeiros, servicos, precos, cortes, premios, ganhar, destaques, config, clientes, marcacoes, bloqueios, espera, pontos, avaliacoes, reservas, pedidos, avisos, registo, resumo, mensagens] = await Promise.all([
           t("app_barbeiros", (q) => q.order("ordem")), t("app_servicos", (q) => q.order("ordem")), t("app_precos"), t("app_cortes", (q) => q.order("ordem")),
           t("app_premios", (q) => q.order("ordem")), t("app_ganhar", (q) => q.order("ordem")), t("app_destaques", (q) => q.order("ordem")),
           sb.from("app_config").select("*").eq("id", 1).maybeSingle(),
@@ -875,8 +875,9 @@ export function criarApi() {
           t("app_avisos", (q) => q.order("enviado_em", { ascending: false }).limit(50)),
           t("app_registo", (q) => q.order("criado_em", { ascending: false }).limit(200)),
           t("app_clientes_resumo"),
+          sb.from("app_mensagens").select("*").order("criado_em", { ascending: false }).limit(100).then((r) => r.data || []),
         ]);
-        return { resumo, barbeiros, servicos, precos, cortes, premios, ganhar, destaques, config: ok(config), clientes, marcacoes, bloqueios, espera, pontos, avaliacoes, reservas, pedidos, avisos, registo };
+        return { mensagens, resumo, barbeiros, servicos, precos, cortes, premios, ganhar, destaques, config: ok(config), clientes, marcacoes, bloqueios, espera, pontos, avaliacoes, reservas, pedidos, avisos, registo };
       },
       async historico(clienteId) { return ok(await sb.from("app_marcacoes").select("*").eq("cliente_id", clienteId).order("inicio", { ascending: false }).limit(20)); },
       async faltas(clienteId) { return ok(await sb.rpc("app_faltas", { p_cliente: clienteId })); },

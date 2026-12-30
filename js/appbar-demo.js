@@ -84,7 +84,12 @@ export function criarAboDemo({ eu, euId, uid, agora }) {
         .map(([i, produto, l, q, estado, junto], k) => ({ id: uid(), cliente_id: cl(i), produto, quantidade: q, loja_id: l, junto_corte: junto, estado, criado_em: new Date(Date.now() - k * 864e5).toISOString() })),
       pedidos: [{ id: uid(), cliente_id: cl(13), tipo: "exportar", estado: "por_tratar", criado_em: new Date(Date.now() - 864e5).toISOString() }, { id: uid(), cliente_id: cl(27), tipo: "apagar", estado: "por_tratar", criado_em: new Date(Date.now() - 4 * 864e5).toISOString() }],
       avisos: [{ id: uid(), titulo: "Novas ceras Twenty-Six", texto: "Já podes reservar na app e levantar na loja.", segmento: "todos", alcance: 152, enviado_em: new Date(Date.now() - 2 * 864e5).toISOString(), enviado_por: "p-samuel" }],
-      mensagens: [], registo: [] };
+      mensagens: [[2, "lembrete", "Amanhã às 10:30, Corte Curto com Samuel na barbearia Madalena.", "enviada", 20], [5, "lembrete", "Amanhã às 15:00, Barba com Marcos na barbearia Madalena.", "enviada", 20],
+        [9, "desmarcacao", "A tua marcação de 02/01 às 11:00 foi desmarcada: Barbeiro doente. Escolhe outra hora na app.", "enviada", 6], [14, "parabens", "Parabéns, " + clientes[14].nome.split(" ")[0] + "! Hoje tens barba oferta. Válido 30 dias.", "enviada", 7],
+        [3, "aviso", "Novas ceras Twenty-Six: Já podes reservar na app e levantar na loja.", "cancelada", 48]]
+        .map(([n, tipo, texto, estado, h]) => ({ id: uid(), cliente_id: cl(n), canal: "sms", tipo, texto, estado, canal_usado: estado === "enviada" ? "sms" : null, erro: estado === "cancelada" ? "Sem app instalada: este tipo de mensagem não vai por SMS." : null,
+          criado_em: new Date(Date.now() - h * 36e5).toISOString(), enviada_em: estado === "enviada" ? new Date(Date.now() - h * 36e5 + 6e5).toISOString() : null })),
+      registo: [] };
     guardar();
   }
   const ler = () => { if (d) return d; try { d = JSON.parse(localStorage.getItem(K) || "null"); } catch { d = null; } if (!d) semear(); return d; };
@@ -179,7 +184,7 @@ export function criarAboDemo({ eu, euId, uid, agora }) {
   return {
     async carregar(desde, ate) {
       exigir(); ler();
-      const { mensagens, ...resto } = d; // a fila de mensagens não é lida pelo ecrã
+      const resto = { ...d, mensagens: d.mensagens.slice().sort((a, b) => b.criado_em.localeCompare(a.criado_em)).slice(0, 100) };
       const resumo = d.clientes.map((c) => { const ms = d.marcacoes.filter((m) => m.cliente_id === c.id && m.estado === "concluida");
         return { id: c.id, visitas: ms.length, faltas: faltas(c.id), pontos: d.pontos.filter((p) => p.cliente_id === c.id).reduce((s, p) => s + p.pontos, 0), ultima: ms.reduce((a, m) => (m.inicio > (a || "") ? m.inicio : a), null) }; });
       return copia({ ...resto, resumo, marcacoes: d.marcacoes.filter((m) => m.inicio >= desde && m.inicio < ate), bloqueios: d.bloqueios.filter((b) => b.ate >= desde.slice(0, 10)), espera: d.espera.filter((w) => w.estado === "espera") });

@@ -10,6 +10,7 @@ import { criarCrm, podeCrm } from "./crm.js";
 import { criarMeusClientes } from "./meusclientes.js";
 import { criarProformas } from "./proformas.js";
 import { criarLojas } from "./lojas.js";
+import { criarAppBar } from "./appbar.js";
 import { criarEquipaLote } from "./equipa-lote.js";
 import { criarEstatBar } from "./estatisticas-bar.js";
 import { criarPropostas } from "./propostas.js";
@@ -266,7 +267,7 @@ async function arrancar() {
 
 function limparDados() {
   if (desligar) { desligar(); desligar = null; }
-  CRM.reiniciar(); MC.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); DST.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null; identificar(null);
+  CRM.reiniciar(); MC.reiniciar(); PF.reiniciar(); LOJ.reiniciar(); ABO.reiniciar(); ESTAT.reiniciar(); PROP.reiniciar(); MCK.reiniciar(); LOJW.reiniciar(); BAR.reiniciar(); CHAT.reiniciar(); AGENDA.reiniciar(); LOG.reiniciar(); AUD.reiniciar(); OP.reiniciar(); FIN.reiniciar(); MK.reiniciar(); STK.reiniciar(); PRZ.reiniciar(); DST.reiniciar(); ACA.reiniciar(); REL.reiniciar(); PRS.reiniciar(); IA.reiniciar(); FIA.reiniciar(); AV.reiniciar(); ARQ.reiniciar(); MDIA.reiniciar(); REG.reiniciar(); EVT.reiniciar(); CH.reiniciar(); SEM.reiniciar(); S.fotos = {}; S.prefs = null; identificar(null);
   Object.assign(S, { user: null, eu: null, perfis: {}, deps: {}, tarefas: {}, notifs: [], atividade: [], config: {}, aberto: null, carregou: false });
 }
 
@@ -452,6 +453,7 @@ function lerRota(desenhar = true) {
     else if (r === "marketing") { rota = "marketing"; param = p || null; }
     else if (r === "stocks") { rota = "stocks"; param = p || null; }
     else if (r === "lojas") { rota = "lojas"; param = p || null; }
+    else if (r === "appbar") { rota = "appbar"; param = p || null; }
     else if (r === "numeros") { rota = "numeros"; param = null; }
     else if (r === "avaliacao") { rota = "avaliacao"; param = null; }
     else if (r === "arquivo") { rota = "arquivo"; param = null; }
@@ -710,6 +712,7 @@ function vistaApp() {
     if (podeMarketing(S.eu)) { const n = MK.contagem(); side += '<a href="#marketing"' + (S.rota === "marketing" || S.rota === "publicacao" ? ' aria-current="page"' : "") + ">" + I.megafone + '<span class="nm">Marketing</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (podeStocks(S.eu)) { const n = STK.contagem(); side += '<a href="#stocks"' + (S.rota === "stocks" || S.rota === "stock" ? ' aria-current="page"' : "") + ">" + I.stock + '<span class="nm">Stocks</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (LOJ.visivel()) { const n = LOJ.contagem(); side += '<a href="#lojas"' + atual("lojas") + ">" + I.tesoura + '<span class="nm">Lojas</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
+    if (ABO.visivel()) { const n = ABO.contagem(); side += '<a href="#appbar"' + atual("appbar") + ">" + I.cal + '<span class="nm">App da barbearia</span>' + (n ? '<span class="ct">' + n + "</span>" : "") + "</a>"; }
     if (MDIA.visivel()) side += '<a href="#dia"' + atual("dia") + ">" + I.tesoura + '<span class="nm">O meu dia</span></a>';
     if (BAR.visivelNumeros()) side += '<a href="#numeros"' + atual("numeros") + ">" + I.grafico + '<span class="nm">Os meus números</span></a>';
     REG.preparar(); if (REG.visivel()) side += '<a href="#regras"' + atual("regras") + ">" + I.nota + '<span class="nm">Regras e prémios</span></a>';
@@ -770,6 +773,7 @@ function vistaApp() {
   else if (S.rota === "agenda") corpo = AGENDA.vista();
   else if (S.rota === "financeiro" && podeFinanceiro(S.eu)) corpo = FIN.vista(S.param);
   else if (S.rota === "lojas") corpo = LOJ.vista(S.param);
+  else if (S.rota === "appbar") corpo = ABO.vista(S.param);
   else if (S.rota === "numeros" && BAR.visivelNumeros()) corpo = BAR.vistaNumeros();
   else if (S.rota === "avaliacao" && AV.visivel()) corpo = AV.vista();
   else if (S.rota === "arquivo" && ARQ.visivel()) corpo = ARQ.vista();
@@ -789,7 +793,7 @@ function vistaApp() {
   else corpo = g ? vistaInicioGestor() : vistaInicioMembro();
 
   const demo = api.modo === "demo" ? '<div class="demo-faixa"><span>Modo de demonstração: os dados ficam só neste aparelho.</span><span><button data-acao="demo-repor">Repor dados</button> · <button data-acao="sair">Trocar de pessoa</button></span></div>' : "";
-  const marcaAtual = S.rota === "marca" ? S.param : "twentysix";
+  const marcaAtual = S.rota === "marca" ? S.param : S.rota === "appbar" ? "barbearia" : "twentysix";
   const nova = S.versaoNova ? '<div class="aviso aviso-acao versao-nova" role="status"><span><b>Há uma versão nova da Central 26.</b> Atualiza para ficares com as últimas correções.</span><button class="btn pri" data-acao="atualizar-app">Atualizar agora</button></div>' : "";
   // animação de entrada só quando se muda de página (não a cada atualização)
   const NORM = { proposta: "prospecao", prazo: "prazos", viatura: "prazos", formando: "academy", formacao: "academy", stock: "stocks", publicacao: "marketing", fornecedor: "operacional", pedido: "operacional", encomenda: "logistica", cliente: "comercial", tarefa: "inicio", chamada: "comercial", avaliacao: "avaliacao", arquivo: "arquivo", dia: "dia" };
@@ -1453,6 +1457,7 @@ function painelHTML() {
   if (a.tipo === "cliente" || a.tipo === "crm-novo") return CRM.painel(a);
   if (a.tipo === "proforma" || a.tipo === "pf-escolher") return PF.painel(a);
   if (a.tipo === "loj-novo" || a.tipo === "loj-pedido") return LOJ.painel(a);
+  if (a.tipo.startsWith("abo-")) return ABO.painel(a);
   if (a.tipo === "lote") return LOTE.painel(a);
   if (a.tipo === "evento") return AGENDA.painel(a);
   if (["encomenda", "enc-nova", "rota-nova", "local-novo"].includes(a.tipo)) return LOG.painel(a);
@@ -1731,14 +1736,14 @@ document.addEventListener("click", async (e) => {
     case "foto-remover": { const antiga = S.eu.foto_path; await guardarAparencia("", S.eu.cor || ""); if (antiga) api.perfis.apagarFoto(antiga); break; }
     case "push-teste": try { const r = await api.push.teste(); toast(r.enviados ? "Notificação enviada" : "Nenhum aparelho registado. Toca em «Ativar neste aparelho»."); } catch (err) { falha(err); } break;
     case "sincronizar": api.sincronizar?.(); break;
-    default: FIA.clique(acao, el, e) || MC.clique(acao, el) || MDIA.clique(acao, el) || REG.clique(acao, el) || EVT.clique(acao, el) || ARQ.clique(acao, el) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || DST.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
+    default: ABO.clique(acao, el) || FIA.clique(acao, el, e) || MC.clique(acao, el) || MDIA.clique(acao, el) || REG.clique(acao, el) || EVT.clique(acao, el) || ARQ.clique(acao, el) || CR.clique(acao, el) || AV.clique(acao, el) || CH.clique(acao, el) || PROP.clique(acao, el) || MCK.clique(acao, el) || LOJW.clique(acao, el) || BAR.clique(acao, el) || PF.clique(acao, el) || LOJ.clique(acao, el) || ESTAT.clique(acao, el) || LOTE.clique(acao, el) || CRM.clique(acao, el) || CHAT.clique(acao, el) || AGENDA.clique(acao, el) || LOG.clique(acao, el) || AUD.clique(acao, el) || OP.clique(acao, el) || FIN.clique(acao, el) || MK.clique(acao, el) || STK.clique(acao, el) || PRZ.clique(acao, el) || DST.clique(acao, el) || ACA.clique(acao, el) || REL.clique(acao, el) || PRS.clique(acao, el) || IA.clique(acao, el);
   }
 });
 
 document.addEventListener("submit", async (e) => {
   const f = e.target;
   e.preventDefault();
-  if ((await FIA.submeter(f)) || (await MC.submeter(f)) || (await EVT.submeter(f)) || (await AV.submeter(f)) || (await PF.submeter(f)) || (await LOJ.submeter(f)) || (await CRM.submeter(f)) || (await CHAT.submeter(f)) || (await AGENDA.submeter(f)) || (await LOG.submeter(f)) || (await AUD.submeter(f)) || (await OP.submeter(f)) || (await MK.submeter(f)) || (await STK.submeter(f)) || (await PRZ.submeter(f)) || (await DST.submeter(f)) || (await ACA.submeter(f)) || (await IA.submeter(f))) return;
+  if ((await ABO.submeter(f)) || (await FIA.submeter(f)) || (await MC.submeter(f)) || (await EVT.submeter(f)) || (await AV.submeter(f)) || (await PF.submeter(f)) || (await LOJ.submeter(f)) || (await CRM.submeter(f)) || (await CHAT.submeter(f)) || (await AGENDA.submeter(f)) || (await LOG.submeter(f)) || (await AUD.submeter(f)) || (await OP.submeter(f)) || (await MK.submeter(f)) || (await STK.submeter(f)) || (await PRZ.submeter(f)) || (await DST.submeter(f)) || (await ACA.submeter(f)) || (await IA.submeter(f))) return;
   if (f.id === "form-entrar") {
     const email = $("#e-email").value, pass = $("#e-pass").value;
     if (!email || !pass) { S.erroEntrada = "Indica o email e a palavra-passe."; render(); return; }
@@ -1907,7 +1912,7 @@ document.addEventListener("keydown", async (e) => {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if (t.id === "m-codigo") { const v = t.value.replace(/\D/g, "").slice(0, 6); if (v !== t.value) t.value = v; if (v.length === 6 && !S.aEntrar) t.form?.requestSubmit(); return; }
-  if (FIA.escrever(e) || MC.escrever(e) || MDIA.escrever(e) || REG.escrever(e) || EVT.escrever(e) || CR.escrever(e) || AV.escrever(e) || CH.escrever(e) || MCK.escrever(e) || LOJW.escrever(e) || BAR.escrever(e) || PF.escrever(e) || LOJ.escrever(e) || CRM.escrever(e) || CHAT.escrever(e) || LOG.escrever(e) || AUD.escrever(e) || OP.escrever(e) || FIN.escrever(e) || MK.escrever(e) || STK.escrever(e) || PRZ.escrever(e) || ACA.escrever(e) || PRS.escrever(e) || IA.escrever(e)) return;
+  if (ABO.escrever(e) || FIA.escrever(e) || MC.escrever(e) || MDIA.escrever(e) || REG.escrever(e) || EVT.escrever(e) || CR.escrever(e) || AV.escrever(e) || CH.escrever(e) || MCK.escrever(e) || LOJW.escrever(e) || BAR.escrever(e) || PF.escrever(e) || LOJ.escrever(e) || CRM.escrever(e) || CHAT.escrever(e) || LOG.escrever(e) || AUD.escrever(e) || OP.escrever(e) || FIN.escrever(e) || MK.escrever(e) || STK.escrever(e) || PRZ.escrever(e) || ACA.escrever(e) || PRS.escrever(e) || IA.escrever(e)) return;
   if (t.id === "rapida") { S.rascunho = t.value; return; }
   if (t.id === "pesquisa") { S.q = t.value; render(); return; }
   if (!S.aberto || S.aberto.tipo !== "tarefa") return;
@@ -1922,7 +1927,7 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("change", (e) => {
   const t = e.target;
-  if (FIA.mudar(e) || MC.mudar(e) || MDIA.mudar(e) || REG.mudar(e) || EVT.mudar(e) || ARQ.mudar(e) || CR.mudar(e) || CH.mudar(e) || LOJW.mudar(e) || BAR.mudar(e) || PF.mudar(e) || LOJ.mudar(e) || ESTAT.mudar(e) || LOTE.mudar(e) || CRM.mudar(e) || AGENDA.mudar(e) || LOG.mudar(e) || AUD.mudar(e) || OP.mudar(e) || FIN.mudar(e) || MK.mudar(e) || STK.mudar(e) || PRZ.mudar(e) || ACA.mudar(e) || REL.mudar(e) || PRS.mudar(e)) return;
+  if (ABO.mudar(e) || FIA.mudar(e) || MC.mudar(e) || MDIA.mudar(e) || REG.mudar(e) || EVT.mudar(e) || ARQ.mudar(e) || CR.mudar(e) || CH.mudar(e) || LOJW.mudar(e) || BAR.mudar(e) || PF.mudar(e) || LOJ.mudar(e) || ESTAT.mudar(e) || LOTE.mudar(e) || CRM.mudar(e) || AGENDA.mudar(e) || LOG.mudar(e) || AUD.mudar(e) || OP.mudar(e) || FIN.mudar(e) || MK.mudar(e) || STK.mudar(e) || PRZ.mudar(e) || ACA.mudar(e) || REL.mudar(e) || PRS.mudar(e)) return;
   if (t.id === "pf-foto" && t.files?.[0]) { mudarFoto(t.files[0]); t.value = ""; return; }
   if (t.id === "wa-modo") { definirModoWa(t.value); toast(t.value === "app" ? "O WhatsApp abre na app deste computador" : t.value === "web" ? "O WhatsApp abre no WhatsApp Web, sempre no mesmo separador" : "Pergunta da próxima vez"); return; }
   if (t.dataset.pref && S.prefs && !S.prefs.falta) {
@@ -1996,6 +2001,7 @@ const ARQ = criarArquivo({ S, api, esc, toast, falha, render });
 const AV = criarAvaliacao({ S, api, esc, I, toast, falha, render, agendarRender, financeiro: () => FIN.resumo12() });
 const CH = criarChamadas({ S, api, esc, I, toast, falha, render, renderPainel, criarTarefa, nomeDe });
 const LOJ = criarLojas({ S, api, esc, I, toast, falha, render, renderPainel, abrir, nomeDe, ativos, podeFinanceiro, vistaEstat: () => ESTAT.vista(), vistaCaixa: (l) => BAR.vistaCaixa(l), podeCaixa: (l) => BAR.podeCaixa(l) });
+const ABO = criarAppBar({ S, api, esc, I, toast, falha, render, renderPainel, abrir, nomeDe });
 const PF = criarProformas({ S, api, esc, I, toast, falha, render, renderPainel, abrir, nomeDe, ativos, podeCrm, carregarCrm: () => CRM.carregar(), aoFaturar: () => { if (LOG.estado() !== "por-carregar") LOG.carregar(); } });
 const MCK = criarMackay({ S, api, esc, I, toast, falha, render, renderPainel, abrir, recarregarCrm: () => CRM.carregar(), rapido: (o) => CRM.rapido(o) });
 const LOJW = criarLojaOnline({ S, api, esc, I, toast, falha, render });

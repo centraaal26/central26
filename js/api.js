@@ -857,6 +857,34 @@ export function criarApi() {
       async importar(p) { return ok(await sb.rpc("bar_importar", { p })); },
     },
     // Lojas (script 25)
+    // Back office da app da barbearia (script 73): só a direção. As ações com efeito no cliente passam por funções app_*.
+    abo: {
+      async carregar(desde, ate) {
+        const t = (tab, f) => todas(() => { let q = sb.from(tab).select("*"); return f ? f(q) : q; });
+        const [barbeiros, servicos, precos, cortes, premios, ganhar, destaques, config, clientes, marcacoes, bloqueios, espera, pontos, avaliacoes, reservas, pedidos, avisos, registo, resumo] = await Promise.all([
+          t("app_barbeiros", (q) => q.order("ordem")), t("app_servicos", (q) => q.order("ordem")), t("app_precos"), t("app_cortes", (q) => q.order("ordem")),
+          t("app_premios", (q) => q.order("ordem")), t("app_ganhar", (q) => q.order("ordem")), t("app_destaques", (q) => q.order("ordem")),
+          sb.from("app_config").select("*").eq("id", 1).maybeSingle(),
+          t("app_clientes", (q) => q.is("apagado_em", null).order("nome")),
+          t("app_marcacoes", (q) => q.gte("inicio", desde).lt("inicio", ate).order("inicio")),
+          t("app_bloqueios", (q) => q.gte("ate", desde.slice(0, 10)).order("de")),
+          t("app_espera", (q) => q.eq("estado", "espera").order("criado_em")),
+          t("app_pontos"), t("app_avaliacoes", (q) => q.order("criado_em", { ascending: false }).limit(300)),
+          t("app_reservas", (q) => q.neq("estado", "cancelado").order("criado_em", { ascending: false }).limit(300)),
+          t("app_pedidos_dados", (q) => q.order("criado_em", { ascending: false })),
+          t("app_avisos", (q) => q.order("enviado_em", { ascending: false }).limit(50)),
+          t("app_registo", (q) => q.order("criado_em", { ascending: false }).limit(200)),
+          t("app_clientes_resumo"),
+        ]);
+        return { resumo, barbeiros, servicos, precos, cortes, premios, ganhar, destaques, config: ok(config), clientes, marcacoes, bloqueios, espera, pontos, avaliacoes, reservas, pedidos, avisos, registo };
+      },
+      async historico(clienteId) { return ok(await sb.from("app_marcacoes").select("*").eq("cliente_id", clienteId).order("inicio", { ascending: false }).limit(20)); },
+      async faltas(clienteId) { return ok(await sb.rpc("app_faltas", { p_cliente: clienteId })); },
+      async acao(nome, args) { return ok(await sb.rpc("app_" + nome, args)); },
+      async guardar(tabela, linha, chave = "id") { return ok(await sb.from(tabela).upsert(linha, { onConflict: chave }).select().single()); },
+      async mudar(tabela, id, campos) { return ok(await sb.from(tabela).update(campos).eq("id", id).select().single()); },
+      async apagar(tabela, id) { ok(await sb.from(tabela).delete().eq("id", id)); },
+    },
     loj: {
       async carregar() {
         const desde = new Date(Date.now() - 120 * 864e5).toISOString();

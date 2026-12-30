@@ -540,6 +540,16 @@ Pedido do Marcos: ver de onde vem cada gasto, não só o total.
 - Os ⓘ de Rendimentos e Gastos passam a mostrar os movimentos agrupados (por área e por tipo de gasto). Os Gastos mostram também, à parte, o que não entra (IVA, IRC).
 - `js/origem.js`: os registos podem vir em grupos (`reg.grupos`, abrem e fecham) e no formato de movimento (`reg.formato = "mov"`); `origem.i(k, fn, p)` e `origem.valor(...)` passam um parâmetro ao painel.
 
+### 3z-zj. App da barbearia: back office (v1.74)
+
+Área nova «App da barbearia» (`#appbar`), só para a equipa da empresa (CEO e administração, `e_gestor()`). O responsável de loja não a vê: continua com funcionários e stock em Lojas. É a parte da Central que vai gerir a app dos clientes; até a app sair, serve para marcar por telefone.
+
+- **Base de dados:** `supabase/73-app-barbearia.sql` cria as tabelas `app_*` (barbeiros, serviços e preços por loja, cortes, prémios, pontos, destaques, configuração, clientes, marcações, horas bloqueadas, lista de espera, avaliações, reservas, pedidos de dados, avisos, mensagens por enviar e registo). Duas marcações do mesmo barbeiro não se sobrepõem (restrição `exclude using gist`). RLS: só `e_gestor()` + `membro_ativo`; nada para `anon`. As ações (marcar por telefone, desmarcar, desmarcar o dia, mudar a hora, faltas, perdoar, pontos, responder, avisos, reservas) são funções `app_*` SECURITY DEFINER que verificam `e_gestor()` e escrevem em `app_registo`.
+- **Correr:** colar o script no SQL Editor do Supabase. Pode correr outra vez sem estragar nada. Teste: `supabase/testes/73.test.sql` (acaba com `RESULTADO: …`, nada fica gravado).
+- **Mensagens aos clientes:** as funções só põem mensagens em `app_mensagens` (canal `app` para quem tem a app, `sms` para quem não tem). O envio (push e SMS) e o agendamento de hora a hora de `app_tique()` (lembrete na véspera e parabéns no aniversário) ficam para uma função do servidor seguinte.
+- **Regras:** falta = não aparecer ou cancelar a menos de 1 h; contam 12 meses; à 3.ª o cliente paga antes. No máximo 2 novidades por semana. Aniversário só com dia e mês, opcional.
+- **Ecrãs** (`js/appbar.js`): Marcações (grelha do dia por barbeiro, todas as lojas, lista de espera, horas bloqueadas), Clientes (ficha, faltas, pontos, aniversário, pedidos RGPD), Avaliações, Avisos (com os automáticos), Conteúdo da app, Reservas, Números e Quem fez o quê. Modo `?demo`: `js/appbar-demo.js` (dados inventados, no navegador).
+
 ### 3z-zd. Código do colega e sorteio (eventos, v1.68)
 1. Corre `supabase/70-eventos-codigo-colega.sql` e publica a função `woo` atualizada.
 - Num evento com o código do colega ligado (`ev_eventos.colega_ativo`, desconto em `colega_pct`, 5 % no The Real Cut), cada encomenda de bilhetes do site recebe um código próprio (ex.: `COLEGA-7K2QX`). A função `woo` cria-o no site como cupão (só para os bilhetes do evento, não junta com outros códigos, acaba no dia a seguir ao evento), no relógio de 10 em 10 minutos, antes de enviar os bilhetes.
@@ -652,6 +662,7 @@ js/vida.js                                  ilustrações de cada área, número
 js/resultados.js                            Financeiro: resultados por área, loja e barbeiro, divisão dos custos gerais e exportação para Excel
 js/estatisticas-bar.js · js/booknetic.js    estatísticas das barbearias a partir da exportação do Booknetic (lida no navegador, só números)
 js/lojas.js                                 lojas: stock de consumíveis, pedidos da semana, trocos, manutenção e aluguer de cadeiras
+js/appbar.js · js/appbar-demo.js            app da barbearia: back office das marcações, clientes, avisos e conteúdo da app (e a versão de demonstração)
 js/proformas.js                             Comercial: proformas, escalões de preço, tarefa para faturar e passagem à Logística
 js/ferramentas.js                           Financeiro: caixa, simulador de preços e comissões, previsão de tesouraria, desempenho e resumos dos barbeiros
 js/prospecao.js                             prospeção: propostas do agente, aprovação e envio, barbearias, rotas, balanços

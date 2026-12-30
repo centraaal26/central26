@@ -463,6 +463,7 @@ begin
     when 'app_clientes' then 'a ficha de ' || (to_jsonb(coalesce(new, old)) ->> 'nome') else tg_table_name end);
   return coalesce(new, old);
 end $$;
+revoke all on function public.app_registar_conteudo() from public, anon, authenticated; -- só corre como gatilho
 do $$ declare t text; begin
   foreach t in array array['app_precos','app_cortes','app_premios','app_ganhar','app_destaques','app_config','app_bloqueios','app_clientes'] loop
     execute format('drop trigger if exists app_registo_trg on public.%I', t);

@@ -4,6 +4,7 @@ import { MODELOS } from "./modelos.js";
 import { periodo, ymd, podeVer, podeAtribuirA, eGestor, semanaIso, temEuros } from "./dados.js";
 import { CATALOGO_STK } from "./stocks-catalogo.js";
 import { totais } from "./proformas.js";
+import { criarAboDemo } from "./appbar-demo.js";
 
 const CHAVE = "central26-demo-v1";
 const CHAVE_EU = "central26-demo-eu";
@@ -1774,6 +1775,8 @@ export function criarDemo() {
         },
       };
     })(),
+    // Back office da app da barbearia (exemplo, script 73)
+    abo: criarAboDemo({ eu, euId: () => euId, uid, agora }),
     // Lojas (exemplo)
     loj: (() => {
       const K = "central26-demo-loj-v1";

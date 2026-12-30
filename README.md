@@ -540,6 +540,18 @@ Pedido do Marcos: ver de onde vem cada gasto, não só o total.
 - Os ⓘ de Rendimentos e Gastos passam a mostrar os movimentos agrupados (por área e por tipo de gasto). Os Gastos mostram também, à parte, o que não entra (IVA, IRC).
 - `js/origem.js`: os registos podem vir em grupos (`reg.grupos`, abrem e fecham) e no formato de movimento (`reg.formato = "mov"`); `origem.i(k, fn, p)` e `origem.valor(...)` passam um parâmetro ao painel.
 
+### 3z-zl. App da barbearia: API para a app dos clientes (v1.76)
+
+A app do iPhone e do Android fala com a Central só pela função `app-api`. Os clientes **não** têm conta no Supabase da Central (as funções da equipa ficavam ao alcance de qualquer sessão); a função faz a sua própria sessão e chama funções `app_api_*` que só a chave de serviço pode correr.
+
+1. Corre `supabase/75-app-api.sql` (precisa do 73 e do 74). Teste: `supabase/testes/75.test.sql` (acaba com `RESULTADO: …`, nada fica gravado).
+2. Publica `supabase/functions/app-api` com «Verify JWT» **desligado**.
+3. Segredos: os da Twilio (iguais aos da `app-mensagens`) e `SMS_MODO=real` para os códigos saírem a sério. Até lá só os números em `TELEFONES_TESTE` (separados por vírgulas) recebem código, e o código vem na resposta (`codigo_teste`). Para Apple e Google: `APPLE_CLIENT_IDS` (o identificador da app iOS) e `GOOGLE_CLIENT_IDS` (os identificadores OAuth da app), separados por vírgulas.
+
+- **Entrar** (decisão de 30/12: as duas formas): telemóvel + código de 6 algarismos por SMS (10 minutos, 5 tentativas, 3 códigos por telemóvel e 10 por endereço por hora); ou conta Apple/Google, que na primeira vez pede o telemóvel uma vez (código por SMS) para ligar à ficha do cliente (`app_identidades`). A sessão dura 90 dias e renova-se com o uso; na base de dados só fica a impressão digital (`app_sessoes.token_hash`).
+- **Pedidos** (`POST`, corpo JSON com `acao`; a sessão vai no cabeçalho `x-sessao`): sem sessão `catalogo`, `horas`, `pedir_codigo`, `entrar`, `entrar_apple`, `entrar_google`; com sessão `eu`, `perfil`, `marcar`, `desmarcar`, `espera`, `avaliar`, `reservar`, `pedido` (exportar/apagar), `dispositivo` (token do push) e `sair`.
+- **Regras na base de dados:** horas livres de 15 em 15 minutos pelo horário de cada loja (`app_horario`, por confirmar pela equipa: segunda a sábado 9:00 às 20:00, almoço 13:00 às 14:00), horas bloqueadas e marcações; pelo menos 15 minutos de antecedência; até 30 dias (`dias_marcar`); no máximo 2 marcações futuras (`max_marcacoes`); à 3.ª falta o cliente não marca pela app; desmarcar a menos de 1 h conta como falta e a vaga vai para a lista de espera; corte concluído dá os pontos de «corte»; cada corte pode ser avaliado uma vez.
+
 ### 3z-zk. App da barbearia: envio das mensagens aos clientes (v1.75)
 
 As mensagens que o back office põe na fila (`app_mensagens`) passam a sair: lembrete na véspera, desmarcações, mudanças de hora, vagas da lista de espera e parabéns.

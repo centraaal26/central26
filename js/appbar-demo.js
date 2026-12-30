@@ -39,12 +39,12 @@ export function criarAboDemo({ eu, euId, uid, agora }) {
     const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
     const marcacoes = [];
     for (let dd = -30; dd < 8; dd++) {
-      const dia = new Date(hoje); dia.setDate(dia.getDate() + dd); if (dia.getDay() === 0) continue;
+      const dia = new Date(hoje); dia.setDate(dia.getDate() + dd); if (dia.getDay() < 2) continue; // domingo e segunda fechadas
       const usados = new Set();
       for (const b of barbeiros) {
         let t = 9 * 60 + (r() < 0.5 ? 30 : 45);
-        while (t < 19 * 60 + 30) {
-          if (t >= 13 * 60 && t < 14 * 60) { t = 14 * 60; continue; }
+        while (t < 19 * 60 + 15) {
+          if (t >= 12 * 60 + 45 && t < 14 * 60 + 30) { t = 14 * 60 + 30; continue; }
           if (r() < (dd < 1 ? 0.7 : dd === 1 ? 0.5 : 0.38)) {
             const livres = clientes.filter((c) => c.loja_id === b.loja_id && !usados.has(c.id)); if (!livres.length) break;
             const c = r() < 0.5 && livres.some((x) => x.barbeiro_id === b.id) ? pick(livres.filter((x) => x.barbeiro_id === b.id)) : pick(livres); usados.add(c.id);

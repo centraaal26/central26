@@ -540,6 +540,10 @@ Pedido do Marcos: ver de onde vem cada gasto, não só o total.
 - Os ⓘ de Rendimentos e Gastos passam a mostrar os movimentos agrupados (por área e por tipo de gasto). Os Gastos mostram também, à parte, o que não entra (IVA, IRC).
 - `js/origem.js`: os registos podem vir em grupos (`reg.grupos`, abrem e fecham) e no formato de movimento (`reg.formato = "mov"`); `origem.i(k, fn, p)` e `origem.valor(...)` passam um parâmetro ao painel.
 
+### 3z-zm. App da barbearia: horário das lojas (v1.77)
+
+- Terça a sábado, 9:30 às 19:45, almoço 13:15 às 14:30 (confirmado a 30/12). Domingo e segunda fechadas. Está em `supabase/75-app-api.sql` (tabela `app_horario`, para a app) e em `js/appbar.js` (grelha e horas livres ao marcar por telefone). Se o 75 já tiver corrido com o horário antigo: `delete from app_horario;` e correr o 75 outra vez.
+
 ### 3z-zl. App da barbearia: API para a app dos clientes (v1.76)
 
 A app do iPhone e do Android fala com a Central só pela função `app-api`. Os clientes **não** têm conta no Supabase da Central (as funções da equipa ficavam ao alcance de qualquer sessão); a função faz a sua própria sessão e chama funções `app_api_*` que só a chave de serviço pode correr.
@@ -550,7 +554,7 @@ A app do iPhone e do Android fala com a Central só pela função `app-api`. Os 
 
 - **Entrar** (decisão de 30/12: as duas formas): telemóvel + código de 6 algarismos por SMS (10 minutos, 5 tentativas, 3 códigos por telemóvel e 10 por endereço por hora); ou conta Apple/Google, que na primeira vez pede o telemóvel uma vez (código por SMS) para ligar à ficha do cliente (`app_identidades`). A sessão dura 90 dias e renova-se com o uso; na base de dados só fica a impressão digital (`app_sessoes.token_hash`).
 - **Pedidos** (`POST`, corpo JSON com `acao`; a sessão vai no cabeçalho `x-sessao`): sem sessão `catalogo`, `horas`, `pedir_codigo`, `entrar`, `entrar_apple`, `entrar_google`; com sessão `eu`, `perfil`, `marcar`, `desmarcar`, `espera`, `avaliar`, `reservar`, `pedido` (exportar/apagar), `dispositivo` (token do push) e `sair`.
-- **Regras na base de dados:** horas livres de 15 em 15 minutos pelo horário de cada loja (`app_horario`, por confirmar pela equipa: segunda a sábado 9:00 às 20:00, almoço 13:00 às 14:00), horas bloqueadas e marcações; pelo menos 15 minutos de antecedência; até 30 dias (`dias_marcar`); no máximo 2 marcações futuras (`max_marcacoes`); à 3.ª falta o cliente não marca pela app; desmarcar a menos de 1 h conta como falta e a vaga vai para a lista de espera; corte concluído dá os pontos de «corte»; cada corte pode ser avaliado uma vez.
+- **Regras na base de dados:** horas livres de 15 em 15 minutos pelo horário de cada loja (`app_horario`: terça a sábado, 9:30 às 19:45, almoço 13:15 às 14:30; domingo e segunda fechadas), horas bloqueadas e marcações; pelo menos 15 minutos de antecedência; até 30 dias (`dias_marcar`); no máximo 2 marcações futuras (`max_marcacoes`); à 3.ª falta o cliente não marca pela app; desmarcar a menos de 1 h conta como falta e a vaga vai para a lista de espera; corte concluído dá os pontos de «corte»; cada corte pode ser avaliado uma vez.
 
 ### 3z-zk. App da barbearia: envio das mensagens aos clientes (v1.75)
 

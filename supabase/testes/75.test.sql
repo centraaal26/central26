@@ -7,7 +7,7 @@ declare
   fora text := 'NAO RECUSOU'; anos text := 'NAO RECUSOU';
   ini timestamptz;
 begin
-  while extract(dow from dia) = 0 loop dia := dia + 1; end loop;
+  while extract(dow from dia) in (0, 1) loop dia := dia + 1; end loop;
   insert into public.app_barbeiros (id, nome, loja_id, ordem) values ('teste-a', 'Barbeiro A', 'madalena', 1), ('teste-b', 'Barbeiro B', 'madalena', 2);
   update public.app_barbeiros set ativo = false where loja_id = 'madalena' and id not in ('teste-a','teste-b');
   -- entrar: cria e depois encontra o mesmo cliente pelo telemóvel (com ou sem indicativo)
@@ -18,14 +18,16 @@ begin
   begin perform public.app_api_perfil(c1, '{"aniv_dia":5}'::jsonb || '{"aniv_mes":null}'::jsonb); exception when others then anos := 'recusado'; end;
   select cliente_id into c2 from public.app_api_entrar('912000222');
   perform public.app_api_perfil(c2, '{"nome":"Cliente Dois"}');
-  -- horas livres com o barbeiro A: 9:00 sim; 10:00 ocupada por outro; almoço fora
-  ini := (dia + time '10:00') at time zone 'Europe/Lisbon';
+  -- horas livres com o barbeiro A: 9:30 sim (9:00 não); 10:30 ocupada por outro; almoço 13:15-14:30 fora
+  ini := (dia + time '10:30') at time zone 'Europe/Lisbon';
   insert into public.app_marcacoes (cliente_id, barbeiro_id, loja_id, servico_id, inicio, fim) values (c2, 'teste-a', 'madalena', 'cc', ini, ini + interval '30 minutes');
   select count(*) into h from public.app_api_horas('madalena', 'cc', 'teste-a', dia);
-  select case when exists (select 1 from public.app_api_horas('madalena', 'cc', 'teste-a', dia) x where x.inicio = (dia + time '09:00') at time zone 'Europe/Lisbon') then 'livre' else 'ocupada' end into tem9;
+  select case when exists (select 1 from public.app_api_horas('madalena', 'cc', 'teste-a', dia) x where x.inicio = (dia + time '09:30') at time zone 'Europe/Lisbon') then 'livre' else 'ocupada' end
+    || case when exists (select 1 from public.app_api_horas('madalena', 'cc', 'teste-a', dia) x where x.inicio = (dia + time '09:00') at time zone 'Europe/Lisbon') then '+9h00' else '' end into tem9;
   select case when exists (select 1 from public.app_api_horas('madalena', 'cc', 'teste-a', dia) x where x.inicio = ini) then 'livre' else 'ocupada' end into tem10;
-  select case when exists (select 1 from public.app_api_horas('madalena', 'cc', 'teste-a', dia) x where x.inicio = (dia + time '13:00') at time zone 'Europe/Lisbon') then 'livre' else 'fechado' end into almoco;
-  -- marcar: com qualquer barbeiro às 10:00 fica com o B
+  select case when exists (select 1 from public.app_api_horas('madalena', 'cc', 'teste-a', dia) x where x.inicio = (dia + time '13:00') at time zone 'Europe/Lisbon') then 'livre' else 'fechado' end
+    || case when exists (select 1 from public.app_api_horas('madalena', 'cc', 'teste-a', dia) x where x.inicio = (dia + time '14:30') at time zone 'Europe/Lisbon') then '/14h30livre' else '' end into almoco;
+  -- marcar: com qualquer barbeiro às 10:30 fica com o B
   m1 := public.app_api_marcar(c1, 'madalena', 'cc', null, ini, 'Low fade');
   begin perform public.app_api_marcar(c1, 'madalena', 'cc', 'teste-a', ini); exception when others then dup := 'recusado'; end;
   m2 := public.app_api_marcar(c1, 'madalena', 'cc', 'teste-a', (dia + time '15:00') at time zone 'Europe/Lisbon');
@@ -46,6 +48,6 @@ begin
   set local role authenticated;
   begin perform public.app_api_marcar(c1, 'madalena', 'cc', null, ini); exception when others then fora := 'recusado'; end;
   reset role;
-  raise exception 'RESULTADO: novo=% mesmo_cliente=% novo_sem_nome=% novo_com_nome=% aniv_so_dia=% horas=% 9h=% 10h=% almoco=% duplicada=% terceira=% desmarcar_cedo=% vaga_msgs=% desmarcar_tarde=% faltas=% pontos=% avaliar_2x=% authenticated=%',
+  raise exception 'RESULTADO: novo=% mesmo_cliente=% novo_sem_nome=% novo_com_nome=% aniv_so_dia=% horas=% 9h30=% 10h30=% almoco=% duplicada=% terceira=% desmarcar_cedo=% vaga_msgs=% desmarcar_tarde=% faltas=% pontos=% avaliar_2x=% authenticated=%',
     n1, mesmo, n2, n3, anos, h, tem9, tem10, almoco, dup, terceira, cedo, vaga, tarde, public.app_faltas_de(c1), pts, aval2, fora;
 end $$;

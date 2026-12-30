@@ -14,9 +14,9 @@ create table if not exists public.app_horario (
   primary key (loja_id, dow),
   check (fecha > abre), check ((almoco_ini is null) = (almoco_fim is null)), check (almoco_fim is null or almoco_fim > almoco_ini)
 );
--- Valores de partida (iguais ao back office): segunda a sábado, 9:00 às 20:00, almoço 13:00 às 14:00. A equipa confirma loja a loja.
+-- Horário das lojas (confirmado pelo isaac a 30/12): terça a sábado, 9:30 às 19:45, almoço 13:15 às 14:30. Domingo e segunda fechadas.
 insert into public.app_horario (loja_id, dow, abre, fecha, almoco_ini, almoco_fim)
-  select l.id, d, '09:00', '20:00', '13:00', '14:00' from public.loj_lojas l cross join generate_series(1, 6) d
+  select l.id, d, '09:30', '19:45', '13:15', '14:30' from public.loj_lojas l cross join generate_series(2, 6) d
   on conflict do nothing;
 
 alter table public.app_config add column if not exists dias_marcar int not null default 30;      -- até quantos dias à frente se marca na app
@@ -124,7 +124,7 @@ create trigger app_pontos_corte_trg after update of estado on public.app_marcaco
 
 /* ------------------------------------------------------------------ funções da API (só a chave de serviço) */
 create or replace function public.app_tel(p text) returns text
-language sql immutable as $$ select right(regexp_replace(coalesce(p, ''), '\D', '', 'g'), 9) $$;
+language sql immutable set search_path = public as $$ select right(regexp_replace(coalesce(p, ''), '\D', '', 'g'), 9) $$;
 
 -- Entrar: encontra o cliente pelo telemóvel (as marcações feitas por telefone juntam-se) ou cria um novo
 create or replace function public.app_api_entrar(p_telefone text, out cliente_id uuid, out novo boolean)

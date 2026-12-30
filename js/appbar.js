@@ -11,7 +11,9 @@ const ESTADO = { marcada: ["Marcada", ""], chegou: ["Chegou", "ok"], concluida: 
 const RESERVA = { reservado: ["Reservado", ""], pronto: ["Pronto", "ok"], levantado: ["Levantado", "feito"], cancelado: ["Cancelado", "mau"] };
 const SEGMENTOS = [["todos", "Todos os que aceitaram novidades"], ["loja", "Clientes de uma loja"], ["ausentes", "Sem vir há mais de 30 dias"], ["anos", "Fazem anos este mês"]];
 const MOTIVOS = ["Pedido do cliente por telefone", "Barbeiro doente", "Imprevisto do barbeiro", "Loja fechada", "Outro"];
-const ABRE = 9 * 60, FECHA = 20 * 60, ALMOCO = [13 * 60, 14 * 60], PX = 1.6;
+// Horário das lojas (confirmado pelo isaac a 30/12): terça a sábado, 9:30 às 19:45, almoço 13:15 às 14:30. A grelha mostra das 9:00 às 20:00.
+const ABRE = 9 * 60, FECHA = 20 * 60, ABERTA = [9 * 60 + 30, 19 * 60 + 45], ALMOCO = [13 * 60 + 15, 14 * 60 + 30], PX = 1.6;
+const fechado = (x) => x.getDay() === 0 || x.getDay() === 1;
 
 const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const dataDe = (s) => new Date(s + "T12:00:00");
@@ -69,7 +71,7 @@ export function criarAppBar(ctx) {
   const seg = (acao, atual, itens) => '<div class="seg" role="group">' + itens.map(([k, n]) => '<button data-acao="' + acao + '" data-v="' + k + '" aria-pressed="' + (atual === k) + '">' + esc(n) + "</button>").join("") + "</div>";
   const kpi = (r, v, s, alerta) => '<div class="kpi' + (alerta ? " alerta-kpi" : "") + '"><span>' + r + "</span><b>" + v + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</div>";
   const fotoB = (b, cls = "") => '<span class="av ' + cls + '">' + esc(iniciais(barbN(b))) + "</span>";
-  const opDias = (atual) => Array.from({ length: 14 }, (_, i) => addD(new Date(), i)).filter((x) => x.getDay() !== 0).map((x) => '<option value="' + ymd(x) + '"' + (ymd(x) === atual ? " selected" : "") + ">" + cap(diaTxt(x)) + "</option>").join("");
+  const opDias = (atual) => Array.from({ length: 14 }, (_, i) => addD(new Date(), i)).filter((x) => !fechado(x)).map((x) => '<option value="' + ymd(x) + '"' + (ymd(x) === atual ? " selected" : "") + ">" + cap(diaTxt(x)) + "</option>").join("");
   const opAniv = (pre, dd, mm) => '<div class="campos-2"><div class="campo"><label for="' + pre + '-d">Aniversário: dia</label><select id="' + pre + '-d"><option value="">Dia</option>' +
     Array.from({ length: 31 }, (_, i) => "<option" + (dd === i + 1 ? " selected" : "") + ">" + (i + 1) + "</option>").join("") + '</select></div><div class="campo"><label for="' + pre + '-m">Mês</label><select id="' + pre + '-m"><option value="">Mês</option>' +
     MES.map((m, i) => '<option value="' + (i + 1) + '"' + (mm === i + 1 ? " selected" : "") + ">" + m + "</option>").join("") + "</select></div></div>";
@@ -82,7 +84,7 @@ export function criarAppBar(ctx) {
   function livres(b, dia, dur, ignorar) {
     const ocup = d().marcacoes.filter((m) => m.barbeiro_id === b && m.id !== ignorar && ["marcada", "chegou"].includes(m.estado) && ymd(new Date(m.inicio)) === dia);
     const agora = dia === ymd(new Date()) ? new Date().getHours() * 60 + new Date().getMinutes() : 0, r = [];
-    for (let t = ABRE; t + dur <= FECHA; t += 15) {
+    for (let t = ABERTA[0]; t + dur <= ABERTA[1]; t += 15) {
       if (t < agora || (t < ALMOCO[1] && t + dur > ALMOCO[0]) || bloqueado(b, dia, t)) continue;
       if (ocup.some((m) => t < minDe(m.fim) && minDe(m.inicio) < t + dur)) continue;
       r.push(t);
@@ -115,7 +117,7 @@ export function criarAppBar(ctx) {
     h += '<div class="abo-barra">' + seg("abo-loja", A.loja, [["todas", "Todas"], ...lojas().map((l) => [l.id, l.nome])]) +
       '<div class="abo-dia"><button class="btn sec" data-acao="abo-dia" data-v="-1" aria-label="Dia anterior">‹</button><b>' + (hoje ? "Hoje, " : "") + cap(diaTxt(dt)) + '</b><button class="btn sec" data-acao="abo-dia" data-v="1" aria-label="Dia seguinte">›</button>' + (hoje ? "" : '<button class="lnk" data-acao="abo-hoje">Hoje</button>') + "</div></div>";
     h += '<div class="kpis-mapa">' + kpi("Marcações", ativas.length) + kpi("Pela app", ativas.length - tel) + kpi("Por telefone", tel) + kpi("Faltas", fal, "", fal > 0) + "</div>";
-    if (dt.getDay() === 0) return h + '<div class="vazio"><h3>Domingo: lojas fechadas</h3><p>Escolhe outro dia.</p></div>';
+    if (fechado(dt)) return h + '<div class="vazio"><h3>' + cap(DIAS[dt.getDay()]) + ': lojas fechadas</h3><p>Escolhe outro dia.</p></div>';
     if (A.loja === "todas") {
       if (!doDia.length) return h + '<div class="vazio"><h3>Sem marcações neste dia</h3></div>';
       return h + '<div class="tabela-scroll"><table class="crm-tabela"><thead><tr><th>Hora</th><th>Cliente</th><th>Serviço</th><th>Barbeiro</th><th>Loja</th><th>Origem</th><th>Estado</th></tr></thead><tbody>' +
@@ -128,7 +130,7 @@ export function criarAppBar(ctx) {
     for (const b of bs) {
       const doB = doDia.filter((m) => m.barbeiro_id === b.id);
       h += '<div class="abo-col"><button class="abo-cb" data-acao="abo-barbeiro" data-b="' + b.id + '">' + fotoB(b.id) + "<span><b>" + esc(b.nome) + "</b><small>" + doB.filter((m) => m.estado !== "desmarcada").length + ' marcações</small></span></button><div class="abo-corpo" style="height:' + (FECHA - ABRE) * PX + 'px">';
-      h += '<div class="abo-almoco" style="top:' + (ALMOCO[0] - ABRE) * PX + "px;height:" + 60 * PX + 'px">Almoço</div>';
+      h += '<div class="abo-almoco" style="top:' + (ALMOCO[0] - ABRE) * PX + "px;height:" + (ALMOCO[1] - ALMOCO[0]) * PX + 'px">Almoço</div>';
       for (const x of d().bloqueios.filter((x) => (x.barbeiro_id === b.id || (!x.barbeiro_id && x.loja_id === A.loja)) && A.dia >= x.de && A.dia <= x.ate)) {
         const a = x.hora_ini ? minDe("2000-01-01T" + x.hora_ini) : ABRE, z = x.hora_fim ? minDe("2000-01-01T" + x.hora_fim) : FECHA;
         h += '<div class="abo-bloq" style="top:' + (a - ABRE) * PX + "px;height:" + (z - a) * PX + 'px">' + esc(x.motivo) + "</div>";
@@ -288,9 +290,9 @@ export function criarAppBar(ctx) {
     const app = l.filter((m) => m.origem === "app").length, fal = l.filter((m) => m.estado === "faltou").length, novos = d().clientes.filter((c) => new Date(c.criado_em) >= desde).length;
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
     let h = '<p class="muted" style="margin:0">Últimos 30 dias, todas as lojas.</p><div class="kpis-mapa">' + kpi("Marcações", l.length) + kpi("Pela app", pct(app, l.length) + "%", "o resto por telefone") + kpi("Faltas", fal, pct(fal, l.length) + "% das marcações", fal > 0) + kpi("Clientes novos", novos) + "</div>";
-    const horasAbertas = 24 * ((FECHA - ABRE - 60) / 60); // ~24 dias úteis
+    const horasAbertas = 21 * ((ABERTA[1] - ABERTA[0] - (ALMOCO[1] - ALMOCO[0])) / 60); // ~21 dias abertos em 30 (terça a sábado)
     const occ = d().barbeiros.filter((b) => b.ativo).map((b) => [b, Math.min(100, Math.round(l.filter((m) => m.barbeiro_id === b.id).reduce((s, m) => s + (new Date(m.fim) - new Date(m.inicio)) / 36e5, 0) / horasAbertas * 100))]).sort((a, b) => b[1] - a[1]);
-    h += '<section class="cartao-sec"><h3>Ocupação por barbeiro</h3><p>Horas marcadas sobre as horas abertas (cerca de 24 dias úteis).</p><div class="abo-barras">' +
+    h += '<section class="cartao-sec"><h3>Ocupação por barbeiro</h3><p>Horas marcadas sobre as horas abertas (cerca de 21 dias abertos).</p><div class="abo-barras">' +
       occ.map(([b, v]) => '<div class="abo-bar"><span>' + esc(b.nome) + "<small>" + esc(lojaN(b.loja_id)) + '</small></span><i><b style="width:' + v + '%"></b></i><span class="mono">' + v + "%</span></div>").join("") + "</div></section>";
     const cortes = {}; l.forEach((m) => { if (m.corte) cortes[m.corte] = (cortes[m.corte] || 0) + 1; });
     h += '<div class="abo-2"><section class="cartao-sec"><h3>Por loja</h3><table class="crm-tabela abo-curta"><thead><tr><th>Loja</th><th class="n">Marcações</th><th class="n">Faltas</th><th class="n">Nota</th></tr></thead><tbody>' +
@@ -423,7 +425,7 @@ export function criarAppBar(ctx) {
       case "abo-subt": A.subT = el.dataset.v; render(); return true;
       case "abo-filtro-aval": A.filtroAval = el.dataset.v; render(); return true;
       case "abo-loja": A.loja = el.dataset.v; render(); return true;
-      case "abo-dia": { let x = addD(dataDe(A.dia), +el.dataset.v); if (x.getDay() === 0) x = addD(x, +el.dataset.v); A.dia = ymd(x); if (A.dia < A.desde || A.dia >= A.ate) recarregar(); else render(); return true; }
+      case "abo-dia": { let x = addD(dataDe(A.dia), +el.dataset.v); while (fechado(x)) x = addD(x, +el.dataset.v); A.dia = ymd(x); if (A.dia < A.desde || A.dia >= A.ate) recarregar(); else render(); return true; }
       case "abo-hoje": A.dia = ymd(new Date()); recarregar(); return true;
       case "abo-m": abrir({ tipo: "abo-m", id: el.dataset.id }); return true;
       case "abo-c": abrirCliente(el.dataset.id); return true;

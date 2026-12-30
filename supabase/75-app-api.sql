@@ -124,7 +124,7 @@ create trigger app_pontos_corte_trg after update of estado on public.app_marcaco
 
 /* ------------------------------------------------------------------ funções da API (só a chave de serviço) */
 create or replace function public.app_tel(p text) returns text
-language sql immutable as $$ select right(regexp_replace(coalesce(p, ''), '\D', '', 'g'), 9) $$;
+language sql immutable set search_path = public as $$ select right(regexp_replace(coalesce(p, ''), '\D', '', 'g'), 9) $$;
 
 -- Entrar: encontra o cliente pelo telemóvel (as marcações feitas por telefone juntam-se) ou cria um novo
 create or replace function public.app_api_entrar(p_telefone text, out cliente_id uuid, out novo boolean)
